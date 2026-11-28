@@ -6,6 +6,7 @@ a() {
 }
 
 alias twcss="npx @tailwindcss/cli"
+alias itwcss="npm install tailwindcss @tailwindcss/cli"
 EOF
 
 source rc
