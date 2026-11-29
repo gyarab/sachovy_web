@@ -6,16 +6,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.dependencies import get_session, get_current_user, get_user_game
 from backend.db.models import Game
-from backend.schemas.game import GameResponse
+from backend.schemas.game import GameResponse, GameCreateSchema
 from backend.services.game import GameService
 
 router = APIRouter(prefix="/games", tags=["Games"])
 
-@router.post("/create")
-async def create_game(session: AsyncSession = Depends(get_session), current_user = Depends(get_current_user)):
+@router.post("/create", response_model=GameResponse)
+async def create_game(
+    payload: GameCreateSchema = GameCreateSchema(),
+    session: AsyncSession = Depends(get_session),
+    current_user: uuid.UUID = Depends(get_current_user),
+):
     service = GameService(session)
-    game = await service.create_game(current_user)
-    return {"Success": True}
+    game = await service.create_game(current_user, payload)
+    return game
 
 @router.get("/open", response_model=list[GameResponse])
 async def get_open_games(session: AsyncSession = Depends(get_session)):

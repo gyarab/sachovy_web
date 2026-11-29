@@ -1,3 +1,4 @@
+import random
 import uuid
 from fastapi import HTTPException
 
@@ -6,7 +7,7 @@ from starlette.status import HTTP_409_CONFLICT, HTTP_404_NOT_FOUND, HTTP_403_FOR
 
 from backend.db.models import Game
 from backend.db.repositories.game import GameRepository
-from backend.schemas.game import CreateGameSchema
+from backend.schemas.game import GameCreateSchema
 
 
 class GameService:
@@ -17,9 +18,20 @@ class GameService:
         games = await self.repo.get_games_by_user(user_id)
         return games
 
-    async def create_game(self, player_1: uuid.UUID):
-        game = await self.repo.create_game(game=Game(player_1_id=player_1))
-        await self.repo.comit()
+    async def create_game(self, player_1: uuid.UUID, payload: GameCreateSchema):
+        color = payload.color
+        game = Game(is_rated=payload.is_rated, time_control=payload.time_control)
+        if payload.color == "random":
+            color = random.choice(["white", "black"])
+        if color == "white":
+            game.white_player_id = player_1
+            game.black_player_id = None
+        elif color == "black":
+           game.white_player_id = None
+           game.black_player_id = player_1
+        game.status = "waiting"
+        game = await self.repo.create_game(game=game)
+        await self.repo.commit()
         return game
 
     async def get_open_games(self):
@@ -32,68 +44,78 @@ class GameService:
         if game is None:
             raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Game not found")
 
+        if str(game.white_player_id) == player_2 or str(game.black_player_id) == player_2:
+            raise HTTPException(status_code=HTTP_409_CONFLICT, detail="You're already in this game")
+
         if game.status != "waiting":
             raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is already started or finished")
 
-        if str(game.player_1_id) == player_2 or str(game.player_2_id) == player_2:
-            raise HTTPException(status_code=HTTP_409_CONFLICT, detail="You're already in this game")
-
-        await self.repo.join_game(game=game, player_2=player_2)
-        await self.repo.comit()
+        if game.white_player_id is None:
+            await self.repo.join_game(game=game, white_player_id=player_2)
+        else:
+            await self.repo.join_game(game=game, black_player_id=player_2)
+        await self.repo.commit()
         return game
 
     async def get_game_by_id(self, game_id: uuid.UUID):
         game = await self.repo.get_game_by_id(game_id)
+        if game is None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Game not found")
         return game
 
-    async def draw_game(self, game, player_id):
-        if isinstance(game, uuid.UUID):
-            game = await self.repo.get_game_by_id(game)
-        elif not isinstance(game, Game):
-            raise ValueError("Invalid game type")
-
-        if game.draw_offered_player is None:
-            raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="No draw offer was sent")
+    async def draw_game(self, game: Game, player_id: uuid.UUID):
+        if game is None:
+            raise HTTPException(status_code=404, detail="Game not found")
 
         if game.status != "playing":
-            raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is not started or already finished")
+            raise HTTPException(
+                status_code=HTTP_405_METHOD_NOT_ALLOWED,
+                detail="Game is not started or already finished"
+            )
 
-        if str(game.draw_offered_player) == player_id:
+        player_str = str(player_id)
+        if player_str not in (str(game.white_player_id), str(game.black_player_id)):
+            raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You are not a player in this game")
+
+        if game.draw_offered_by is None:
+            raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="No draw offer was sent")
+
+        if str(game.draw_offered_by) == player_str:
             raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You can't accept your own draw offer")
 
         result = await self.repo.draw_game(game)
-        await self.repo.comit()
+        await self.repo.commit()
         return result
 
     async def draw_offer(self, game: Game, player_id):
         if game.status != "playing":
             raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is not started or already finished")
 
-        if game.draw_offered_player is not None:
-            if str(game.draw_offered_player) == player_id:
+        if game.draw_offered_by is not None:
+            if str(game.draw_offered_by) == player_id:
                 raise HTTPException(status_code=HTTP_409_CONFLICT, detail="You already sent draw offer")
             await self.draw_game(game.id, player_id)
 
         result = await self.repo.send_draw_offer(game, player_id)
-        await self.repo.comit()
+        await self.repo.commit()
         return result
 
     async def draw_cancel(self, game: Game, player_id):
         if game.status != "playing":
             raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is not started or already finished")
-        if game.draw_offered_player is None:
+        if game.draw_offered_by is None:
             raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="No draw offer was sent")
-        if str(game.draw_offered_player) != player_id:
+        if str(game.draw_offered_by) != player_id:
             raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You can't cancel draw offer")
         await self.repo.draw_remove(game)
-        await self.repo.comit()
+        await self.repo.commit()
 
     async def draw_decline(self, game: Game, player_id):
         if game.status != "playing":
             raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is not started or already finished")
-        if game.draw_offered_player is None:
+        if game.draw_offered_by is None:
             raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="No draw offer was sent")
-        if str(game.draw_offered_player) == player_id:
+        if str(game.draw_offered_by) == player_id:
             raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You can't decline your own draw offer")
         await self.repo.draw_remove(game)
-        await self.repo.comit()
+        await self.repo.commit()

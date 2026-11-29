@@ -27,11 +27,12 @@ class UserRepository:
         ranked_cte = (
             select(
                 User.id,
-                User.name,
-                User.ELO,
-                User.vyhry,
-                User.prohry,
-                func.rank().over(order_by=User.ELO.desc()).label("rank")
+                User.username,
+                User.elo,
+                User.wins,
+                User.losses,
+                User.draws,
+                func.rank().over(order_by=User.elo.desc()).label("rank")
             )
             .cte("ranked_users")
         )
@@ -57,5 +58,6 @@ class UserRepository:
             "leaderboard": top_10,
             "current_user": current_user_stats
         }
+
     async def commit(self):
         await self.session.commit()

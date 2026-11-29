@@ -35,11 +35,12 @@ class GameRepository:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_open_games(self):
+    async def get_open_games(self) -> list[Game]:
         stmt = (
             select(Game)
             .options(
-                joinedload(Game.player_1)
+                joinedload(Game.white_player),
+                joinedload(Game.black_player),
             )
             .where(Game.status == "waiting")
             .order_by(desc(Game.created_at))
@@ -47,34 +48,43 @@ class GameRepository:
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
 
-    async def get_game_by_id(self, game_id: uuid.UUID):
-        stmt = (select(Game).options(joinedload(Game.player_1),
-                                     joinedload(Game.player_2),
-                                     joinedload(Game.winner)).where(Game.id == game_id))
-        game = await self.session.execute(stmt)
-        return game.scalar_one_or_none()
+    async def get_game_by_id(self, game_id: uuid.UUID) -> Game | None:
+        stmt = (
+            select(Game)
+            .options(
+                joinedload(Game.white_player),
+                joinedload(Game.black_player),
+                joinedload(Game.winner),
+            )
+            .where(Game.id == game_id)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
 
-    async def join_game(self, game: Game, player_2: uuid.UUID):
-        game.player_2_id = player_2
+    async def join_game(self, game: Game, black_player_id: uuid.UUID | None = None, white_player_id: uuid.UUID | None = None):
+        if black_player_id is not None:
+            game.black_player_id = black_player_id
+        else:
+            game.white_player_id = white_player_id
         game.status = "playing"
         await self.session.flush()
         return game
 
     async def send_draw_offer(self, game: Game, player_id: uuid.UUID):
-        game.draw_offered_player = player_id
+        game.draw_offered_by = player_id
         await self.session.flush()
         return game
 
     async def draw_game(self, game: Game):
         game.status = "finished"
-        game.result = "draw"
+        game.termination = "draw"
         await self.session.flush()
         return game
 
     async def draw_remove(self, game: Game):
-        game.draw_offered_player = None
+        game.draw_offered_by = None
         await self.session.flush()
         return game
 
-    async def comit(self):
+    async def commit(self):
         await self.session.commit()

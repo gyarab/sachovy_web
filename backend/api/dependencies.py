@@ -38,7 +38,7 @@ async def get_user_game(
         )
 
     user_uuid = uuid.UUID(str(current_user))
-    if user_uuid not in (game.player_1_id, game.player_2_id):
+    if user_uuid not in (game.black_player_id, game.white_player_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You are not a participant in this game"

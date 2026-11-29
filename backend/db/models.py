@@ -1,18 +1,14 @@
-from datetime import datetime
-from typing import Literal, Optional
 import uuid
-
-from sqlalchemy import ForeignKey, text
+from datetime import datetime, timezone
+from typing import Optional
+from sqlalchemy import ForeignKey, func, text
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, DeclarativeBase
 
-game_status = Literal["waiting", "playing", "finished", "cancelled"]
-game_result = Literal["draw", "white_won", "black_won"]
-
+INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
 class Base(DeclarativeBase):
     pass
-
 
 class User(Base):
     __tablename__ = "users"
@@ -20,16 +16,20 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(PGUUID, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(nullable=False)
     email: Mapped[str] = mapped_column(unique=True, nullable=False)
-    ELO: Mapped[int] = mapped_column(default=1000, server_default=text("1000"), index=True)
-    vyhry: Mapped[int] = mapped_column(default=0, server_default=text("0"))
-    prohry: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     hash_password: Mapped[str] = mapped_column(nullable=False)
 
-    games_as_player_1: Mapped[list["Game"]] = relationship(
-        back_populates="player_1", foreign_keys="Game.player_1_id"
+    elo: Mapped[int] = mapped_column(default=1000, server_default=text("1000"), index=True)
+    wins: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    losses: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+    draws: Mapped[int] = mapped_column(default=0, server_default=text("0"))
+
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+    games_as_white: Mapped[list["Game"]] = relationship(
+        back_populates="white_player", foreign_keys="Game.white_player_id"
     )
-    games_as_player_2: Mapped[list["Game"]] = relationship(
-        back_populates="player_2", foreign_keys="Game.player_2_id"
+    games_as_black: Mapped[list["Game"]] = relationship(
+        back_populates="black_player", foreign_keys="Game.black_player_id"
     )
 
 
@@ -38,29 +38,43 @@ class Game(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(PGUUID, primary_key=True, default=uuid.uuid4)
 
-    player_1_id: Mapped[uuid.UUID] = mapped_column(
-        "player_1", PGUUID, ForeignKey("users.id"), nullable=False, index=True
+    white_player_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        PGUUID, ForeignKey("users.id"), nullable=True, index=True
     )
-    player_2_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        "player_2", PGUUID, ForeignKey("users.id"), nullable=True, index=True
+    black_player_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        PGUUID, ForeignKey("users.id"), nullable=True, index=True
     )
     winner_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        "winner", PGUUID, ForeignKey("users.id"), nullable=True
+        PGUUID, ForeignKey("users.id"), nullable=True
     )
 
-    moves: Mapped[Optional[str]] = mapped_column(nullable=True, default=None)
-    status: Mapped[game_status] = mapped_column(nullable=False, default="waiting")
-    draw_offered_player: Mapped[PGUUID | None] = mapped_column(PGUUID, default=None, nullable=True)
-    result: Mapped[Optional[game_result]] = mapped_column(nullable=True, default=None)
-    created_at: Mapped[datetime] = mapped_column(default=datetime.now)
+    fen: Mapped[str] = mapped_column(nullable=False, default=INITIAL_FEN)
+    pgn_moves: Mapped[Optional[str]] = mapped_column(nullable=True)
 
-    player_1: Mapped["User"] = relationship(
-        foreign_keys=[player_1_id], back_populates="games_as_player_1"
-    )
-    player_2: Mapped[Optional["User"]] = relationship(
-        foreign_keys=[player_2_id], back_populates="games_as_player_2"
-    )
-    winner: Mapped[Optional["User"]] = relationship(
-        foreign_keys=[winner_id]
-    )
+    status: Mapped[str] = mapped_column(nullable=False, default="waiting", index=True)
+    result: Mapped[Optional[str]] = mapped_column(nullable=True)       # "1-0", "0-1", "1/2-1/2"
+    termination: Mapped[Optional[str]] = mapped_column(nullable=True)  # "checkmate", "timeout", "resign"
+    draw_offered_by: Mapped[Optional[uuid.UUID]] = mapped_column(PGUUID, nullable=True)
 
+    is_rated: Mapped[bool] = mapped_column(default=True, nullable=False)
+    white_elo: Mapped[Optional[int]] = mapped_column(nullable=True)
+    black_elo: Mapped[Optional[int]] = mapped_column(nullable=True)
+    white_elo_diff: Mapped[Optional[int]] = mapped_column(nullable=True)
+    black_elo_diff: Mapped[Optional[int]] = mapped_column(nullable=True)
+
+    time_control: Mapped[str] = mapped_column(nullable=False, default="600+0")
+    white_time_left_ms: Mapped[int] = mapped_column(nullable=False, default=600_000)
+    black_time_left_ms: Mapped[int] = mapped_column(nullable=False, default=600_000)
+    last_move_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    started_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(nullable=True)
+
+    white_player: Mapped[Optional["User"]] = relationship(
+        foreign_keys=[white_player_id], back_populates="games_as_white"
+    )
+    black_player: Mapped[Optional["User"]] = relationship(
+        foreign_keys=[black_player_id], back_populates="games_as_black"
+    )
+    winner: Mapped[Optional["User"]] = relationship(foreign_keys=[winner_id])
