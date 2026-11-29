@@ -23,10 +23,11 @@ source_directory = wholepath("frontend_src")
 dest_directory = wholepath("frontend_dst")
 temp_directory = wholepath(".frontend_tmp")
 
-npm_directory = source_directory/"npm"
-os.chdir(str(npm_directory))
+npm_items_str = ["node_modules", "packeae-lock.json", "package.json"]
+ignore_items_str = ["generate.py", replacement_dict_file]
 
-ignore_items = [str(source_directory/item) for item in ("generate.py", "npm", replacement_dict_file)]
+npm_items_src, npm_items_tmp = [[str(directory/item) for item in npm_items_str] for directory in (source_directory, temp_directory)]
+ignore_items = [str(source_directory/item) for item in ignore_items_str+npm_items_str]
 
 
 class Match:
@@ -34,9 +35,7 @@ class Match:
         self.ends = ends
     def __contains__(self, item):
         for end in self.ends:
-            print(item[:-len(end)])
             if item[-len(end):] == end:
-                print("#")
                 return True
         return False
 
@@ -72,7 +71,7 @@ def generate(src, dst, tmp, replace, twcss):
 
     if twcss:
         run(command_prefix+["-i", tmp, "-o", dst])
-        os.remove(tmp)
+        #os.remove(tmp)
 
 def rekurze(src, dst, tmp):
     dests = (dst, tmp)
@@ -101,7 +100,17 @@ def rekurze(src, dst, tmp):
         elif src_item.is_dir():
             rekurze(src_item, *dest_items)
 
-    os.rmdir(tmp)
+
+    if str(tmp) != str(temp_directory):
+        os.rmdir(tmp)
+
+for link_src, link_dst in zip(npm_items_src, npm_items_tmp):
+    os.symlink(link_src, link_dst)
 
 load_replacement_dict()
 rekurze(source_directory, dest_directory, temp_directory)
+
+for link in os.listdir(str(temp_directory)):
+    os.remove(str(temp_directory/link))
+
+os.rmdir(str(temp_directory))
