@@ -1,0 +1,4 @@
+prefix: "/static/"
+loading_iframe_page: "loading.html"
+serviceworker_js: "serviceworker.js"
+loadserviceworker_js: "load_serviceworker_default.js"
