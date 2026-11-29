@@ -109,7 +109,7 @@ class GameService:
         if game.draw_offered_by is not None:
             if str(game.draw_offered_by) == player_id:
                 raise HTTPException(status_code=HTTP_409_CONFLICT, detail="You already sent draw offer")
-            await self.draw_game(game.id, player_id)
+            await self.draw_game(game, player_id)
 
         result = await self.repo.send_draw_offer(game, player_id)
         await self.repo.commit()
@@ -134,3 +134,20 @@ class GameService:
             raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You can't decline your own draw offer")
         await self.repo.draw_remove(game)
         await self.repo.commit()
+
+    async def resign_game(self, game: Game, player_id):
+        white = game.white_player_id
+        black = game.black_player_id
+
+        if str(white) != player_id and str(black) != player_id:
+            raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You are not a player in this game")
+
+        if game.status != "playing":
+            raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is not started or already finished")
+        if str(white) == player_id:
+            await self.repo.resign_game(game=game, resigned_player_id=white, winner=black)
+        else:
+            await self.repo.resign_game(game=game, resigned_player_id=black, winner=white)
+        await self.repo.commit()
+
+

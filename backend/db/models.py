@@ -53,7 +53,7 @@ class Game(Base):
 
 
     status: Mapped[str] = mapped_column(nullable=False, default="waiting", index=True)
-    result: Mapped[Optional[str]] = mapped_column(nullable=True)       # "1-0", "0-1", "1/2-1/2"
+    result: Mapped[Optional[str]] = mapped_column(nullable=True)
     termination: Mapped[Optional[str]] = mapped_column(nullable=True)  # "checkmate", "timeout", "resign"
     draw_offered_by: Mapped[Optional[uuid.UUID]] = mapped_column(PGUUID, nullable=True)
 

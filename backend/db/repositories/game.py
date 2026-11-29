@@ -106,5 +106,13 @@ class GameRepository:
         await self.session.flush()
         return game
 
+    async def resign_game(self, game: Game, resigned_player_id: uuid.UUID, winner: uuid.UUID):
+        game.status = "finished"
+        game.termination = "resign"
+        game.finished_at = func.now()
+        game.winner_id = winner
+        await self.session.flush()
+        return game
+
     async def commit(self):
         await self.session.commit()

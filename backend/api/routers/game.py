@@ -47,7 +47,9 @@ async def join_game(game_id: uuid.UUID, current_user = Depends(get_current_user)
 @router.post("/{game_id}/resign")
 async def resign_game(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
                     session: AsyncSession = Depends(get_session)):
-    pass
+    service = GameService(session)
+    await service.resign_game(game, current_user)
+    return {"Success": True}
 
 @router.patch("/{game_id}/draw_offer")
 async def draw_game(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
