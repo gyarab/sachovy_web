@@ -2,7 +2,7 @@ const serviceWorker_actual_version = 0;
 const serviceWorker_version_cookie = "serviceWorker_cached_version=";
 
 function msghandler(event) {
-    load_contents();
+    if (event.data === "canload") load_contents();
 }
 function load_contents() {
     //TODO
