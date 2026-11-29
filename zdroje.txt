@@ -1,2 +1,3 @@
 https://developer.mozilla.org/en-US/docs/Web/API/Document/cookie
 https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer
+https://pyyaml.org/wiki/PyYAMLDocumentation

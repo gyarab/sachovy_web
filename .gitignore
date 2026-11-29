@@ -3,5 +3,7 @@
 __pycache__/
 *.pyc
 venv/
-frontend_src/npm
+frontend_src/npm/
+frontend_dst/
+.frontend_tmp/
 rc
