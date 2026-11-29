@@ -3,7 +3,9 @@
 __pycache__/
 *.pyc
 venv/
-frontend_src/npm/
+frontend_src/node_modules
+frontend_src/package-lock.json
+frontend_src/package.json
 frontend_dst/
 .frontend_tmp/
 rc

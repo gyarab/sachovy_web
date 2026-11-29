@@ -1,5 +1,3 @@
 prefix: "/static/"
-loading_iframe_page: "loading.html"
-loading_iframe_page_css: "loading_page.css"
-serviceworker_js: "serviceworker.js"
-loadserviceworker_js: "load_serviceworker_default.js"
+loading_page_css: "loading.css"
+loadserviceworker_js: "load_serviceworker.js"
