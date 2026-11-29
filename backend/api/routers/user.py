@@ -1,13 +1,14 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from fastapi import Response
-from fastapi.params import Cookie, Depends
+from fastapi.params import Cookie, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.dependencies import get_session, get_current_user
 from backend.db.storage import storage
-from backend.schemas.game import GameResponse
+from backend.schemas.game import GameResponse, PaginatedGamesResponse
 from backend.schemas.user import UserRegistrationSchema, UserResponseSchema, UserCredsSchema
 from backend.services.game import GameService
 from backend.services.user import UserService
@@ -88,8 +89,10 @@ async def get_leaderboard(session: AsyncSession = Depends(get_session), current_
     leaderboard = await service.get_leaderboard(current_user)
     return leaderboard
 
-@router.get("/games",response_model=list[GameResponse], summary="Ziskani her uzivatele")
-async def get_user_games(session: AsyncSession = Depends(get_session), current_user: UUID = Depends(get_current_user)):
+@router.get("/games",response_model=PaginatedGamesResponse, summary="Ziskani her uzivatele")
+async def get_user_games(session: AsyncSession = Depends(get_session),
+                         current_user: UUID = Depends(get_current_user),
+                         limit: Annotated[int, Query(ge=1, le=100, description="Pocet her na stranku")] = 20,
+                         offset: Annotated[int, Query(ge=0, description="Posun od zacatku")] = 0):
     service = GameService(session)
-    games = await service.get_user_games(current_user)
-    return games
+    return await service.get_user_games(current_user, limit=limit, offset=offset)

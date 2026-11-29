@@ -46,3 +46,10 @@ class GameResponse(BaseModel):
     created_at: datetime
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
+
+class PaginatedGamesResponse(BaseModel):
+    items: list[GameResponse]
+    total: int
+    limit: int
+    offset: int
+

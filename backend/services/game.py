@@ -7,40 +7,55 @@ from starlette.status import HTTP_409_CONFLICT, HTTP_404_NOT_FOUND, HTTP_403_FOR
 
 from backend.db.models import Game
 from backend.db.repositories.game import GameRepository
+from backend.db.repositories.user import UserRepository
 from backend.schemas.game import GameCreateSchema
+from backend.services.user import UserService
 
 
 class GameService:
     def __init__(self, session: AsyncSession):
         self.repo = GameRepository(session)
+        self.user_service = UserService(session)
 
-    async def get_user_games(self, user_id: uuid.UUID):
-        games = await self.repo.get_games_by_user(user_id)
-        return games
+    async def get_user_games(self, user_id: uuid.UUID, limit: int = 20, offset: int = 0):
+        games, total = await self.repo.get_games_by_user(user_id=user_id, limit=limit, offset=offset)
+        return {
+            "items": games,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
 
     async def create_game(self, player_1: uuid.UUID, payload: GameCreateSchema):
         color = payload.color
+        player = await self.user_service.get_user_by_id(player_1)
         game = Game(is_rated=payload.is_rated, time_control=payload.time_control)
         if payload.color == "random":
             color = random.choice(["white", "black"])
         if color == "white":
-            game.white_player_id = player_1
+            game.white_player_id = player.id
+            game.white_elo = player.elo
             game.black_player_id = None
         elif color == "black":
-           game.white_player_id = None
-           game.black_player_id = player_1
+            game.white_player_id = None
+            game.black_player_id = player.id
+            game.black_elo = player.elo
         game.status = "waiting"
         game = await self.repo.create_game(game=game)
         await self.repo.commit()
         return game
 
-    async def get_open_games(self):
-        games = await self.repo.get_open_games()
-        return games
+    async def get_open_games(self, limit: int = 20, offset: int = 0) -> dict:
+        games, total = await self.repo.get_open_games(limit=limit, offset=offset)
+        return {
+            "items": games,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
 
     async def join_game(self, game_id: uuid.UUID, player_2):
         game = await self.repo.get_game_by_id(game_id)
-
         if game is None:
             raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Game not found")
 

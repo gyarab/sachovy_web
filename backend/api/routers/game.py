@@ -1,12 +1,13 @@
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter
-from fastapi.params import Cookie, Depends
+from fastapi.params import Cookie, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.dependencies import get_session, get_current_user, get_user_game
 from backend.db.models import Game
-from backend.schemas.game import GameResponse, GameCreateSchema
+from backend.schemas.game import GameResponse, GameCreateSchema, PaginatedGamesResponse
 from backend.services.game import GameService
 
 router = APIRouter(prefix="/games", tags=["Games"])
@@ -21,12 +22,14 @@ async def create_game(
     game = await service.create_game(current_user, payload)
     return game
 
-@router.get("/open", response_model=list[GameResponse])
-async def get_open_games(session: AsyncSession = Depends(get_session)):
+@router.get("/open", response_model=PaginatedGamesResponse)
+async def get_open_games(
+    limit: Annotated[int, Query(ge=1, le=100, description="Pocet her na stranku")] = 20,
+    offset: Annotated[int, Query(ge=0, description="Posun od zacatku")] = 0,
+    session: AsyncSession = Depends(get_session),
+):
     service = GameService(session)
-    games = await service.get_open_games()
-    return games
-
+    return await service.get_open_games(limit=limit, offset=offset)
 @router.get("/{game_id}", response_model=GameResponse,)
 async def get_game(game_id: uuid.UUID,
                     session: AsyncSession = Depends(get_session)):

@@ -51,6 +51,7 @@ class Game(Base):
     fen: Mapped[str] = mapped_column(nullable=False, default=INITIAL_FEN)
     pgn_moves: Mapped[Optional[str]] = mapped_column(nullable=True)
 
+
     status: Mapped[str] = mapped_column(nullable=False, default="waiting", index=True)
     result: Mapped[Optional[str]] = mapped_column(nullable=True)       # "1-0", "0-1", "1/2-1/2"
     termination: Mapped[Optional[str]] = mapped_column(nullable=True)  # "checkmate", "timeout", "resign"

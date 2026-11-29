@@ -1,41 +1,51 @@
 import uuid
 
-from sqlalchemy import select, or_, desc
+from sqlalchemy import select, or_, desc, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from backend.db.models import Game, User
+from backend.db.repositories.user import UserRepository
 
 
 class GameRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
+        self.user_repo = UserRepository(session)
 
     async def create_game(self, game: Game):
         self.session.add(game)
         await self.session.flush()
         return game
 
-    async def get_games_by_user(self, user_id: uuid.UUID):
+    async def get_games_by_user(self, user_id: uuid.UUID, limit: int = 10, offset: int = 0):
+        count_stmt = select(func.count(Game.id)).where(or_(Game.white_player_id == user_id,
+                                                           Game.black_player_id == user_id))
+        total = await self.session.scalar(count_stmt) or 0
         stmt = (
             select(Game)
             .options(
-                joinedload(Game.player_1),
-                joinedload(Game.player_2),
+                joinedload(Game.white_player),
+                joinedload(Game.black_player),
                 joinedload(Game.winner),
             )
             .where(
                 or_(
-                    Game.player_1_id == user_id,
-                    Game.player_2_id == user_id,
+                    Game.white_player_id == user_id,
+                    Game.black_player_id == user_id,
                 ),
             )
-            .order_by(desc(Game.created_at))
+            .order_by(desc(Game.created_at)).limit(limit).offset(offset)
         )
         result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        games = list(result.unique().scalars().all())
 
-    async def get_open_games(self) -> list[Game]:
+        return games, total
+
+    async def get_open_games(self, limit: int = 20, offset: int = 0) -> tuple[list[Game], int]:
+        count_stmt = select(func.count(Game.id)).where(Game.status == "waiting")
+        total = await self.session.scalar(count_stmt) or 0
+
         stmt = (
             select(Game)
             .options(
@@ -44,9 +54,13 @@ class GameRepository:
             )
             .where(Game.status == "waiting")
             .order_by(desc(Game.created_at))
+            .limit(limit)
+            .offset(offset)
         )
         result = await self.session.execute(stmt)
-        return list(result.scalars().all())
+        games = list(result.unique().scalars().all())
+
+        return games, total
 
     async def get_game_by_id(self, game_id: uuid.UUID) -> Game | None:
         stmt = (
@@ -64,9 +78,14 @@ class GameRepository:
     async def join_game(self, game: Game, black_player_id: uuid.UUID | None = None, white_player_id: uuid.UUID | None = None):
         if black_player_id is not None:
             game.black_player_id = black_player_id
+            player = await self.user_repo.get_user_by_id(black_player_id)
+            game.black_elo = player.elo
         else:
             game.white_player_id = white_player_id
+            player = await self.user_repo.get_user_by_id(white_player_id)
+            game.white_elo = player.elo
         game.status = "playing"
+        game.started_at = func.now()
         await self.session.flush()
         return game
 
@@ -78,6 +97,7 @@ class GameRepository:
     async def draw_game(self, game: Game):
         game.status = "finished"
         game.termination = "draw"
+        game.finished_at = func.now()
         await self.session.flush()
         return game
 
