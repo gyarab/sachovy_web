@@ -44,7 +44,6 @@ async def user_login(
     response.set_cookie(
         key="session_id",
         value=session_id,
-        max_age=3600,
         httponly=True,
         samesite="lax",
     )

@@ -44,7 +44,7 @@ class UserService:
 
         session_id = str(uuid.uuid4()) # vytvarime novy session_id
 
-        await storage.set("session_id:" + session_id, str(user.id), ex=3600) # pridavame session do schranky
+        await storage.set("session_id:" + session_id, str(user.id)) # pridavame session do schranky
 
         return session_id
 
