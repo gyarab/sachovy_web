@@ -33,6 +33,21 @@ class UserService:
 
         return user
 
+    async def change_password(self, user_id: uuid.UUID, old_password:str, new_password: str, confirm_password: str):
+        user = await self.repo.get_user_by_id(user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        if not verify_password(old_password, user.hash_password):
+            raise HTTPException(status_code=401, detail="Incorrect old password")
+
+        if new_password != confirm_password:
+            raise HTTPException(status_code=400, detail="Passwords do not match")
+
+        await self.repo.change_password(user, hash_password(new_password))
+        await self.repo.commit()
+        return user
+
     async def auth(self, schema: UserCredsSchema, session_id: str | None = Cookie(None)):
         if session_id is not None:
             await storage.delete(f"session_id:{session_id}") # vymazame session, kdyz existuje

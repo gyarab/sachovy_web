@@ -14,6 +14,11 @@ class UserRepository:
         await self.session.flush()
         return user
 
+    async def change_password(self, user: User, new_password):
+        user.hash_password = new_password
+        await self.session.flush()
+        return user
+
     async def change_username(self, user: User, new_name):
         user.name = str(new_name)
         await self.session.flush()
