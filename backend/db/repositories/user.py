@@ -27,7 +27,7 @@ class UserRepository:
         ranked_cte = (
             select(
                 User.id,
-                User.username,
+                User.name,
                 User.elo,
                 User.wins,
                 User.losses,
