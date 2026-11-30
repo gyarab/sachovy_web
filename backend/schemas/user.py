@@ -53,3 +53,7 @@ class UserResponseSchema(BaseModel):
     wins: int
     losses: int
     draws: int
+
+class VerifyEmailSchema(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6, examples=["123456"])

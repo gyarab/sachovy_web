@@ -1,3 +1,5 @@
+import json
+import secrets
 import uuid
 from typing import Literal
 
@@ -9,28 +11,65 @@ from backend.api.auth.hash import hash_password, verify_password
 from backend.db.models import User
 from backend.db.repositories.user import UserRepository
 from backend.db.storage import storage
-from backend.schemas.user import UserRegistrationSchema, UserCredsSchema
+from backend.schemas.user import UserRegistrationSchema, UserCredsSchema, VerifyEmailSchema
 
 
 class UserService:
     def __init__(self, session: AsyncSession):
         self.repo = UserRepository(session)
 
-    async def user_register(self, schema: UserRegistrationSchema):
-        hash_pw = hash_password(schema.password) # hashujeme heslo
-        model = User(name=schema.name, email=schema.email, hash_password=hash_pw)
+    async def prepare_registration(self, schema: UserRegistrationSchema) -> str:
 
-        email_exist = await self.repo.get_user_by_email(
-            email=schema.email) # overime, ci uz uzivatel existuje
-
-        if email_exist is not None:
+        if await self.repo.get_user_by_email(email=schema.email) is not None:
             raise HTTPException(status_code=409, detail="Email already registered")
 
-        user = await self.repo.create_user(model)
+        code = f"{secrets.randbelow(1000000):06d}"
+        pending_data = {
+            "name": schema.name,
+            "email": schema.email,
+            "hash_password": hash_password(schema.password),
+            "code": code,
+            "attempts": 0,
+        }
 
+        await storage.set(
+            f"reg_verify:{schema.email}",
+            json.dumps(pending_data),
+            ex=600,
+        )
+        return code
+
+    async def verify_registration(self, schema: VerifyEmailSchema) -> tuple[User, str]:
+        redis_key = f"reg_verify:{schema.email}"
+        raw_data = await storage.get(redis_key)
+
+        if raw_data is None:
+            raise HTTPException(status_code=400, detail="Verification code expired or not found")
+
+        data = json.loads(raw_data)
+
+        if data["attempts"] >= 5:
+            await storage.delete(redis_key)
+            raise HTTPException(status_code=429, detail="Too many failed attempts. Please register again")
+
+        if data["code"] != schema.code:
+            data["attempts"] += 1
+            await storage.set(redis_key, json.dumps(data), ex=600)
+            raise HTTPException(status_code=400, detail="Invalid verification code")
+
+        model = User(
+            name=data["name"],
+            email=data["email"],
+            hash_password=data["hash_password"],
+        )
+        user = await self.repo.create_user(model)
         await self.repo.commit()
 
-        return user
+        await storage.delete(redis_key)
+        session_id = str(uuid.uuid4())
+        await storage.set(f"session_id:{session_id}", str(user.id), ex=3600)
+
+        return user, session_id
 
     async def change_password(self, user_id: uuid.UUID, old_password:str, new_password: str, confirm_password: str):
         user = await self.repo.get_user_by_id(user_id)

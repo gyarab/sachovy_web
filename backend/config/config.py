@@ -17,9 +17,17 @@ class Redis:
     db: int
 
 @dataclass
+class Mail:
+    host: str
+    port: int
+    user: str
+    password: str
+
+@dataclass
 class Config:
     postgres: Postgres
     redis: Redis
+    mail: Mail
 
 def load_config(path: str | None = None):
     env = Env()
@@ -36,6 +44,11 @@ def load_config(path: str | None = None):
                     port=env.int("REDIS_PORT"),
                     db=env.int("REDIS_DB"),
                     ),
+        mail=Mail(host=env("SMTP_HOST"),
+                  port=env.int("SMTP_PORT"),
+                  user=env("SMTP_USER"),
+                  password=env("SMTP_PASSWORD"),
+                  ),
     )
 
 config = load_config() # instance configu, kterou pouzivame vsudy

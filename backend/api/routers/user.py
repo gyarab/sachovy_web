@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 from pathlib import Path as path
-from fastapi import APIRouter, HTTPException, UploadFile, File
+from fastapi import APIRouter, HTTPException, UploadFile, File, BackgroundTasks
 from fastapi import Response
 from fastapi.params import Cookie, Depends, Query, Path
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +16,8 @@ from backend.api.dependencies import get_session, get_current_user
 from backend.db.storage import storage
 from backend.schemas.game import PaginatedGamesResponse
 from backend.schemas.user import UserRegistrationSchema, UserResponseSchema, UserCredsSchema, ChangeNameSchema, \
-    ChangePasswordSchema
+    ChangePasswordSchema, VerifyEmailSchema
+from backend.services.email import EmailService
 from backend.services.game import GameService
 from backend.services.user import UserService
 
@@ -27,15 +28,40 @@ router = APIRouter(prefix="/users",tags=["User"])
 
 @router.post(
     "/registration",
-    response_model=UserResponseSchema,
-    summary="Registrace",
-    responses={409: {"description": "Email uz existuje"}},
+    summary="Odeslani overovaciho kodu na e-mail",
+    responses={409: {"description": "Email nebo jmeno uz existuje"}},
 )
 async def user_registration(
-    user: UserRegistrationSchema, session: AsyncSession = Depends(get_session)
+    user: UserRegistrationSchema,
+    background_tasks: BackgroundTasks,
+    session: AsyncSession = Depends(get_session),
 ):
     service = UserService(session)
-    user = await service.user_register(user)
+    code = await service.prepare_registration(user)
+    background_tasks.add_task(EmailService.send_verification_email, user.email, code)
+    return {"message": "Verification code sent to email"}
+
+@router.post(
+    "/registration/verify",
+    response_model=UserResponseSchema,
+    summary="Potvrzeni registrace kodem z e-mailu",
+    responses={400: {"description": "Neplatny nebo expirovany kod"}},
+)
+async def verify_registration(
+    payload: VerifyEmailSchema,
+    response: Response,
+    session: AsyncSession = Depends(get_session),
+):
+    service = UserService(session)
+    user, session_id = await service.verify_registration(payload)
+
+    response.set_cookie(
+        key="session_id",
+        value=session_id,
+        max_age=3600,
+        httponly=True,
+        samesite="lax",
+    )
     return user
 
 @router.post(
