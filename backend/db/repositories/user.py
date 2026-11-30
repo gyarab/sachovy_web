@@ -14,6 +14,11 @@ class UserRepository:
         await self.session.flush()
         return user
 
+    async def change_username(self, user: User, new_name):
+        user.name = str(new_name)
+        await self.session.flush()
+        return user
+
     async def get_user_by_email(self, email):
         user = await self.session.execute(select(User).where(User.email == email))
         return user.scalar_one_or_none()

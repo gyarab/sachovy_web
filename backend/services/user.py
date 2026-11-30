@@ -48,6 +48,14 @@ class UserService:
 
         return session_id
 
+    async def change_username(self, user_id: uuid.UUID, new_name):
+        user = await self.repo.get_user_by_id(user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        await self.repo.change_username(user, new_name)
+        await self.repo.commit()
+        return user
+
     async def get_user_by_id(self, user_id: uuid.UUID):
         user = await self.repo.get_user_by_id(user_id)
 

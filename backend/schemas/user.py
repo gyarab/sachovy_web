@@ -15,6 +15,10 @@ class UserCredsSchema(BaseModel):
                           description="Musi obsahovat >= 5 symbolu",
                           examples=["abcdef", "qwerty229"])
 
+class ChangeNameSchema(BaseModel):
+    name: str = Field(min_length=3, max_length=50, title="Jmeno",
+                      description="3 < name < 50 znaku",
+                      examples=["ahooj", "RRRRRRRR"])
 
 class UserRegistrationSchema(UserCredsSchema):
     "zakladni udaje o uzivateli + nutny nickname pro registraci"

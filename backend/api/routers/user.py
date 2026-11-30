@@ -3,13 +3,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from fastapi import Response
-from fastapi.params import Cookie, Depends, Query
+from fastapi.params import Cookie, Depends, Query, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.dependencies import get_session, get_current_user
 from backend.db.storage import storage
 from backend.schemas.game import GameResponse, PaginatedGamesResponse
-from backend.schemas.user import UserRegistrationSchema, UserResponseSchema, UserCredsSchema
+from backend.schemas.user import UserRegistrationSchema, UserResponseSchema, UserCredsSchema, ChangeNameSchema
 from backend.services.game import GameService
 from backend.services.user import UserService
 
@@ -81,6 +81,15 @@ async def get_user(user_id: UUID, session: AsyncSession = Depends(get_session)):
     service = UserService(session)
     user = await service.get_user_by_id(user_id)
     return user
+
+@router.patch("/users/change_name", summary="Uprava uzivatele")
+async def change_name(new_name: ChangeNameSchema, session: AsyncSession = Depends(get_session),
+                      current_user: UUID = Depends(get_current_user) ):
+    service = UserService(session)
+    await service.change_username(current_user, new_name)
+    return (
+        {"success": True},
+    )
 
 @router.get("/leaderboard", summary="Ziskani leaderboardu")
 async def get_leaderboard(session: AsyncSession = Depends(get_session), current_user: UUID= Depends(get_current_user)):
