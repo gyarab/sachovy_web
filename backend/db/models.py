@@ -16,6 +16,7 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(PGUUID, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(nullable=False)
     email: Mapped[str] = mapped_column(unique=True, nullable=False)
+    avatar_url: Mapped[Optional[str]] = mapped_column(nullable=True, default=None)
     hash_password: Mapped[str] = mapped_column(nullable=False)
 
     elo: Mapped[int] = mapped_column(default=1000, server_default=text("1000"), index=True)

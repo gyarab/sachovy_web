@@ -24,6 +24,11 @@ class UserRepository:
         await self.session.flush()
         return user
 
+    async def change_avatar(self, user: User, new_avatar_url: str):
+        user.avatar_url = new_avatar_url
+        await self.session.flush()
+        return user
+
     async def get_user_by_email(self, email):
         user = await self.session.execute(select(User).where(User.email == email))
         return user.scalar_one_or_none()

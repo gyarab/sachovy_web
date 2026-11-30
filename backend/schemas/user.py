@@ -1,3 +1,4 @@
+from typing import Optional
 from uuid import UUID
 
 from pydantic import Field, ConfigDict
@@ -45,8 +46,9 @@ class UserResponseSchema(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    name: str  
+    name: str
     email: EmailStr
+    avatar_url: Optional[str] = None
     elo: int
     wins: int
     losses: int

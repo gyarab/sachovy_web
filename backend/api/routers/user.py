@@ -1,19 +1,28 @@
+import uuid
+import io
+
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from pathlib import Path as path
+from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi import Response
-from fastapi.params import Cookie, Depends, Query, Body
+from fastapi.params import Cookie, Depends, Query, Path
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from PIL import Image, UnidentifiedImageError
 
 from backend.api.dependencies import get_session, get_current_user
 from backend.db.storage import storage
-from backend.schemas.game import GameResponse, PaginatedGamesResponse
+from backend.schemas.game import PaginatedGamesResponse
 from backend.schemas.user import UserRegistrationSchema, UserResponseSchema, UserCredsSchema, ChangeNameSchema, \
     ChangePasswordSchema
 from backend.services.game import GameService
 from backend.services.user import UserService
 
+
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+AVATARS_DIR = path("backend/media/avatars")
 router = APIRouter(prefix="/users",tags=["User"])
 
 @router.post(
@@ -91,6 +100,34 @@ async def change_name(new_name: ChangeNameSchema, session: AsyncSession = Depend
     return (
         {"success": True},
     )
+
+@router.post("/avatar", response_model=UserResponseSchema, description="Zmena fotky uzivatele")
+async def upload_avatar(
+    file: UploadFile = File(...),
+    session: AsyncSession = Depends(get_session),
+    current_user_id: uuid.UUID = Depends(get_current_user),
+):
+    # 1. overujeme velikost souboru
+    contents = await file.read()
+    if len(contents) > MAX_FILE_SIZE:
+        raise HTTPException(status_code=413, detail="File too large (max 5 MB)")
+
+    # 2. otevirame a zmensujeme pomoci Pillow
+    try:
+        image = Image.open(io.BytesIO(contents))
+        image = image.convert("RGB")
+        image.thumbnail((256, 256))  # zmensujeme do 256x256
+    except UnidentifiedImageError:
+        raise HTTPException(status_code=400, detail="Invalid image file")
+
+    # 3. ulozime soubor do media/avatars
+    filename = f"{uuid.uuid4().hex}.webp"
+    filepath = AVATARS_DIR / filename
+    image.save(filepath, format="WEBP", quality=85)
+
+    service = UserService(session)
+    user = await service.update_avatar(current_user_id, f"/backend/media/avatars/{filename}")
+    return user
 
 @router.patch("/users/change_password", summary="Zmena hesla")
 async def change_password(schema: ChangePasswordSchema, session: AsyncSession = Depends(get_session),

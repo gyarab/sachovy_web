@@ -1,8 +1,7 @@
 import uuid
 from typing import Literal
 
-from sqlalchemy import select, func, or_
-
+from pathlib import Path as path
 from fastapi import HTTPException, Cookie
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -69,6 +68,22 @@ class UserService:
             raise HTTPException(status_code=404, detail="User not found")
         await self.repo.change_username(user, new_name)
         await self.repo.commit()
+        return user
+
+    async def update_avatar(self, user_id: uuid.UUID, new_avatar_url: str) -> User:
+        user = await self.repo.get_user_by_id(user_id)
+        if user is None:
+            path(new_avatar_url.lstrip("/")).unlink(missing_ok=True)
+            raise HTTPException(status_code=404, detail="User not found")
+
+        old_avatar_url = user.avatar_url
+
+        await self.repo.change_avatar(user, new_avatar_url)
+        await self.repo.commit()
+
+        if old_avatar_url and old_avatar_url != new_avatar_url:
+            path(old_avatar_url.lstrip("/")).unlink(missing_ok=True)
+
         return user
 
     async def get_user_by_id(self, user_id: uuid.UUID):
