@@ -1,4 +1,6 @@
 import uuid
+from typing import Literal
+
 from sqlalchemy import select, func, or_
 
 from fastapi import HTTPException, Cookie
@@ -57,3 +59,13 @@ class UserService:
     async def get_leaderboard(self, current_user_id: uuid.UUID):
         leaderboard = await self.repo.get_leaderboard(current_user_id)
         return leaderboard
+
+    async def change_user_stat(self, user: User, result: Literal["win", "lose", "draw"], elo_diff: int = 0):
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        if result not in ("win", "lose", "draw"):
+            raise HTTPException(status_code=400, detail="Invalid result")
+
+        await self.repo.change_stat(user, result, elo_diff)
+        await self.repo.commit()

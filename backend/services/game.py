@@ -98,6 +98,14 @@ class GameService:
         if str(game.draw_offered_by) == player_str:
             raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You can't accept your own draw offer")
 
+        white = game.white_player
+        black = game.black_player
+
+        if white is None or black is None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Player not found")
+
+        await self.user_service.change_user_stat(user=white, result="draw", elo_diff=0)
+        await self.user_service.change_user_stat(user=black, result="draw", elo_diff=0)
         result = await self.repo.draw_game(game)
         await self.repo.commit()
         return result
@@ -136,18 +144,28 @@ class GameService:
         await self.repo.commit()
 
     async def resign_game(self, game: Game, player_id):
-        white = game.white_player_id
-        black = game.black_player_id
+        white = game.white_player
+        black = game.black_player
 
-        if str(white) != player_id and str(black) != player_id:
+        if white is None or black is None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Player not found")
+
+        if str(white.id) != player_id and str(black.id) != player_id:
             raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You are not a player in this game")
 
         if game.status != "playing":
             raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is not started or already finished")
-        if str(white) == player_id:
-            await self.repo.resign_game(game=game, resigned_player_id=white, winner=black)
+
+        if str(white.id) == player_id:
+            await self.repo.resign_game(game=game, loser=white, winner=black)
+            await self.user_service.change_user_stat(user=white, result="lose", elo_diff=0)
+            await self.user_service.change_user_stat(user=black, result="win", elo_diff=0)
+
         else:
-            await self.repo.resign_game(game=game, resigned_player_id=black, winner=white)
+            await self.repo.resign_game(game=game, loser=black, winner=white)
+            await self.user_service.change_user_stat(user=white, result="win", elo_diff=0)
+            await self.user_service.change_user_stat(user=black, result="lose", elo_diff=0)
+
         await self.repo.commit()
 
 

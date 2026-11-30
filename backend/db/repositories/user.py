@@ -1,3 +1,5 @@
+from typing import Literal
+
 from backend.db.models import User
 import uuid
 from sqlalchemy import select, func, or_
@@ -58,6 +60,17 @@ class UserRepository:
             "leaderboard": top_10,
             "current_user": current_user_stats
         }
+
+    async def change_stat(self, user: User, result: Literal["win", "lose", "draw"], elo_diff: int = 0):
+        if result == "win":
+            user.wins += 1
+        elif result == "lose":
+            user.losses += 1
+        elif result == "draw":
+            user.draws += 1
+        user.elo += elo_diff
+
+        await self.session.flush()
 
     async def commit(self):
         await self.session.commit()
