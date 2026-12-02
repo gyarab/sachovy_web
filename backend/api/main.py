@@ -14,10 +14,43 @@ async def lifespan(app: FastAPI):
 
     await close_db()
 app = FastAPI(lifespan=lifespan,
-              description=
-              """
-some description""",
-              version="1.0.0")
+              description="""
+                  # Chess Platform API
+
+                  Backend API pro online sachovou platformu.
+
+                  Aplikace umoznuje uzivatelum vytvaret herni mistnosti,
+                  pripojovat se do her, hrat sachove partie a komunikovat
+                  s ostatnimi hraci.
+
+                  ## Hlavni funkce
+
+                  - **Authentication** – registrace, prihlaseni a odhlaseni uzivatelu.
+                  - **User profiles** – sprava uzivatelskych profilu a avataru.
+                  - **Games** – vytvareni her, pripojovani hracu a sprava hernich mistnosti.
+                  - **Chess gameplay** – provadeni a validace sachovych tahu.
+                  - **Draw offers** – nabizeni, prijimani a odmitani remizy.
+                  - **Leaderboard** – zebricek hracu a jejich herni statistiky.
+
+                  ## Authentication
+
+                  Autentizace uzivatelu probiha pomoci session cookie `session_id`.
+
+                  Chranene endpointy vyzaduji platnou prihlasovaci session.
+
+                  ## General information
+
+                  - Format komunikace: JSON
+                  - Protocol: HTTP / HTTPS
+                  - API documentation: OpenAPI / Swagger UI
+                  """,
+              version="1.0.0",
+              contact={
+                  "name": "Gyarab.cz",
+              },
+              docs_url="/docs",
+              redoc_url="/redoc",
+              openapi_url="/openapi.json",)
 
 api_router = APIRouter(prefix="/api/v1")
 
