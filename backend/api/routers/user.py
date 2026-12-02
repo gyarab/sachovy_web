@@ -220,7 +220,7 @@ async def get_user(user_id: UUID, session: AsyncSession = Depends(get_session)):
 async def change_name(new_name: ChangeNameSchema, session: AsyncSession = Depends(get_session),
                       current_user: UUID = Depends(get_current_user) ):
     service = UserService(session)
-    await service.change_username(current_user, new_name)
+    await service.change_username(current_user, new_name.name)
     return {"success": True}
 
 @router.post("/avatar",
