@@ -179,7 +179,7 @@ async def me(session: AsyncSession = Depends(get_session),
     user = await service.get_user_by_id(current_user)
     return user
 
-@router.get("/users/{user_id}",
+@router.get("/{user_id}",
             summary="Ziskani informaci o uzivateli",
             description="""
             Ziskani verejne dostupnych informaci o uzivateli podle jeho UUID.
@@ -200,7 +200,7 @@ async def get_user(user_id: UUID, session: AsyncSession = Depends(get_session)):
     user = await service.get_user_by_id(user_id)
     return user
 
-@router.patch("/users/change_name",
+@router.patch("/change_name",
               summary="Uprava jmena uzivatele",
               description="""
               Zmena uzivatelskeho jmena aktualne prihlaseneho uzivatele.
@@ -279,7 +279,7 @@ async def upload_avatar(
     user = await service.update_avatar(current_user_id, f"/backend/media/avatars/{filename}")
     return user
 
-@router.patch("/users/change_password",
+@router.patch("/change_password",
               summary="Zmena hesla",
               description="""
               Zmena hesla aktualne prihlaseneho uzivatele.
