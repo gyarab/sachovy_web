@@ -5,6 +5,7 @@ from pathlib import Path as path
 from backend.db.session import connect_db, close_db
 from backend.api.routers.user import router as user_router
 from backend.api.routers.game import router as game_router
+from backend.api.routers.friends import router as friends_router
 
 # zivotni cyklus API. Pri zapnuti pripojime DB, pri vypnuti odpojime
 async def lifespan(app: FastAPI):
@@ -62,4 +63,5 @@ app.mount("/backend/media", StaticFiles(directory="backend/media"), name="media"
 # pripojeni routeru
 api_router.include_router(user_router)
 api_router.include_router(game_router)
+api_router.include_router(friends_router)
 app.include_router(api_router)

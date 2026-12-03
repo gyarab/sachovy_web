@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
-from sqlalchemy import ForeignKey, func, text
+from typing import Optional, Literal
+from sqlalchemy import ForeignKey, func, text, UniqueConstraint, CheckConstraint
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship, DeclarativeBase
 
@@ -80,3 +80,25 @@ class Game(Base):
         foreign_keys=[black_player_id], back_populates="games_as_black"
     )
     winner: Mapped[Optional["User"]] = relationship(foreign_keys=[winner_id])
+
+class Friendship(Base):
+    __tablename__ = "friendships"
+
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID, primary_key=True, default=uuid.uuid4)
+
+    requester_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    addressee_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+    status: Mapped[Literal["pending", "accepted", "blocked"]] = mapped_column(nullable=False, default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    requester: Mapped["User"] = relationship(foreign_keys=[requester_id])
+    addressee: Mapped["User"] = relationship(foreign_keys=[addressee_id])
+
+    __table_args__ = (
+        UniqueConstraint("requester_id", "addressee_id", name="uq_friendship_pair"),
+        CheckConstraint("requester_id != addressee_id", name="ck_no_self_friendship"),
+    )

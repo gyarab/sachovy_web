@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from PIL import Image, UnidentifiedImageError
 
-from backend.api.dependencies import get_session, get_current_user
+from backend.api.dependencies import get_session, get_current_user, get_user_service, get_game_service
 from backend.db.storage import storage
 from backend.schemas.game import PaginatedGamesResponse
 from backend.schemas.user import UserRegistrationSchema, UserResponseSchema, UserCredsSchema, ChangeNameSchema, \
@@ -218,8 +218,8 @@ async def get_user(user_id: UUID, session: AsyncSession = Depends(get_session)):
                          401: {"description": "Uzivatel neni prihlaseny"}},
               status_code=200,)
 async def change_name(new_name: ChangeNameSchema, session: AsyncSession = Depends(get_session),
-                      current_user: UUID = Depends(get_current_user) ):
-    service = UserService(session)
+                      current_user: UUID = Depends(get_current_user),
+                      service: UserService = Depends(get_user_service)):
     await service.change_username(current_user, new_name.name)
     return {"success": True}
 
@@ -255,7 +255,7 @@ async def change_name(new_name: ChangeNameSchema, session: AsyncSession = Depend
              status_code=200,)
 async def upload_avatar(
     file: UploadFile = File(...),
-    session: AsyncSession = Depends(get_session),
+    service: UserService = Depends(get_user_service),
     current_user_id: uuid.UUID = Depends(get_current_user),
 ):
     # 1. overujeme velikost souboru
@@ -276,7 +276,6 @@ async def upload_avatar(
     filepath = AVATARS_DIR / filename
     image.save(filepath, format="WEBP", quality=85)
 
-    service = UserService(session)
     user = await service.update_avatar(current_user_id, f"/backend/media/avatars/{filename}")
     return user
 
@@ -305,9 +304,8 @@ async def upload_avatar(
                          400: {"description": "Hesla se neshoduji"},
                          },
               status_code=200,)
-async def change_password(schema: ChangePasswordSchema, session: AsyncSession = Depends(get_session),
+async def change_password(schema: ChangePasswordSchema, service: UserService = Depends(get_user_service),
                           current_user: UUID = Depends(get_current_user)):
-    service = UserService(session)
     await service.change_password(user_id=current_user,
                                   old_password=schema.old_password,
                                   new_password=schema.new_password,
@@ -329,8 +327,7 @@ async def change_password(schema: ChangePasswordSchema, session: AsyncSession = 
             """,
             responses={401: {"description": "Uzivatel neni prihlaseny"}},
             status_code=200,)
-async def get_leaderboard(session: AsyncSession = Depends(get_session), current_user: UUID= Depends(get_current_user)):
-    service = UserService(session)
+async def get_leaderboard(service: UserService = Depends(get_user_service), current_user: UUID= Depends(get_current_user)):
     leaderboard = await service.get_leaderboard(current_user)
     return leaderboard
 
@@ -351,9 +348,8 @@ async def get_leaderboard(session: AsyncSession = Depends(get_session), current_
             """,
             responses={401: {"description": "Uzivatel neni prihlaseny"}},
             status_code=200,)
-async def get_user_games(session: AsyncSession = Depends(get_session),
+async def get_user_games(service: GameService = Depends(get_game_service),
                          current_user: UUID = Depends(get_current_user),
                          limit: Annotated[int, Query(ge=1, le=100, description="Pocet her na stranku")] = 20,
                          offset: Annotated[int, Query(ge=0, description="Posun od zacatku")] = 0):
-    service = GameService(session)
     return await service.get_user_games(current_user, limit=limit, offset=offset)

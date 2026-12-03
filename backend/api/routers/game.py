@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from fastapi.params import Cookie, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api.dependencies import get_session, get_current_user, get_user_game
+from backend.api.dependencies import get_session, get_current_user, get_user_game, get_game_service
 from backend.db.models import Game
 from backend.schemas.game import GameResponse, GameCreateSchema, PaginatedGamesResponse
 from backend.services.game import GameService
@@ -33,10 +33,9 @@ router = APIRouter(prefix="/games", tags=["Games"])
              status_code=200,)
 async def create_game(
     payload: GameCreateSchema = GameCreateSchema(),
-    session: AsyncSession = Depends(get_session),
+    service: GameService = Depends(get_game_service),
     current_user: uuid.UUID = Depends(get_current_user),
 ):
-    service = GameService(session)
     game = await service.create_game(current_user, payload)
     return game
 
@@ -61,9 +60,8 @@ async def create_game(
 async def get_open_games(
     limit: Annotated[int, Query(ge=1, le=100, description="Pocet her na stranku")] = 20,
     offset: Annotated[int, Query(ge=0, description="Posun od zacatku")] = 0,
-    session: AsyncSession = Depends(get_session),
+    service: GameService = Depends(get_game_service),
 ):
-    service = GameService(session)
     return await service.get_open_games(limit=limit, offset=offset)
 @router.get("/{game_id}",
             response_model=GameResponse,
@@ -83,8 +81,7 @@ async def get_open_games(
             responses={404: {"description": "Hra nenalezena"}},
             status_code=200,)
 async def get_game(game_id: uuid.UUID,
-                    session: AsyncSession = Depends(get_session)):
-    service = GameService(session)
+                    service: GameService = Depends(get_game_service)):
     game = await service.get_game_by_id(game_id)
     return game
 
@@ -113,8 +110,7 @@ async def get_game(game_id: uuid.UUID,
                          405: {"description": "Hra uz se zacala nebo skoncila"}},
               status_code=200,)
 async def join_game(game_id: uuid.UUID, current_user = Depends(get_current_user),
-                    session: AsyncSession = Depends(get_session)):
-    service = GameService(session)
+                    service: GameService = Depends(get_game_service)):
     await service.join_game(game_id, current_user)
     return {"Success": True}
 
@@ -145,8 +141,7 @@ async def join_game(game_id: uuid.UUID, current_user = Depends(get_current_user)
              },
              status_code=200,)
 async def resign_game(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    session: AsyncSession = Depends(get_session)):
-    service = GameService(session)
+                    service: GameService = Depends(get_game_service)):
     await service.resign_game(game, current_user)
     return {"Success": True}
 
@@ -176,8 +171,7 @@ async def resign_game(game: Game = Depends(get_user_game), current_user = Depend
                          403: {"description": "Uzivatel neni clen hry"}},
               status_code=200,)
 async def draw_game(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    session: AsyncSession = Depends(get_session)):
-    service = GameService(session)
+                    service: GameService = Depends(get_game_service)):
     await service.draw_offer(game, current_user)
     return {"Success": True}
 
@@ -208,8 +202,7 @@ async def draw_game(game: Game = Depends(get_user_game), current_user = Depends(
                         409: {"description": "Uzivatel uz odesilal nabidku"}},
              status_code=200,)
 async def draw_accept(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    session: AsyncSession = Depends(get_session)):
-    service = GameService(session)
+                    service: GameService = Depends(get_game_service)):
     await service.draw_game(game, current_user)
     return {"Success": True}
 
@@ -238,8 +231,7 @@ async def draw_accept(game: Game = Depends(get_user_game), current_user = Depend
                          403: {"description": "Uzivatel neni clen hry | Uzivatel nemuze odmitnout svou nabidku"},},
              status_code=200,)
 async def draw_decline(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    session: AsyncSession = Depends(get_session)):
-    service = GameService(session)
+                    service: GameService = Depends(get_game_service)):
     await service.draw_decline(game, current_user)
     return {"Success": True}
 
@@ -268,8 +260,7 @@ async def draw_decline(game: Game = Depends(get_user_game), current_user = Depen
                          405: {"description": "Hra neni zacata nebo uz je dokoncena | Remiza nebyla nabidnuta"},
                          403: {"description": "Uzivatel neni clen hry | Uzivatel nemuze zrusit cizi nabidku"},})
 async def draw_cancel(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    session: AsyncSession = Depends(get_session)):
-    service = GameService(session)
+                    service: GameService = Depends(get_game_service)):
     await service.draw_cancel(game, current_user)
     return {"Success": True}
 
@@ -286,6 +277,6 @@ async def draw_cancel(game: Game = Depends(get_user_game), current_user = Depend
              """,
              status_code=200,)
 async def move(game: Game = Depends(get_user_game),
-                    session: AsyncSession = Depends(get_session)):
+               service: GameService = Depends(get_game_service)):
     """Tady Viktor napise svou logiku pomoci py-chess"""
     pass

@@ -8,7 +8,9 @@ from starlette import status
 from backend.db import session as sess
 from backend.db.models import User
 from backend.db.storage import storage
+from backend.services.friends import FriendsService
 from backend.services.game import GameService
+from backend.services.user import UserService
 
 
 async def get_session():
@@ -45,3 +47,18 @@ async def get_user_game(
         )
 
     return game
+
+def get_user_service(
+    session: AsyncSession = Depends(get_session),
+) -> UserService:
+    return UserService(session)
+
+def get_game_service(
+    session: AsyncSession = Depends(get_session),
+) -> GameService:
+    return GameService(session)
+
+def get_friends_service(
+    session: AsyncSession = Depends(get_session),
+) -> FriendsService:
+    return FriendsService(session)
