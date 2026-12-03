@@ -61,7 +61,7 @@ class FriendsRepository:
         await self.session.flush()
 
     async def delete_request(self, request: Friendship):
-        self.session.delete(request)
+        await self.session.delete(request)
         await self.session.flush()
 
     async def block_user(self, request: Friendship):

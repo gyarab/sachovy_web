@@ -74,6 +74,15 @@ class FriendsService:
         await self.repo.accept_request(request)
         await self.repo.commit()
 
+    async def remove_friend(self, current_user: UUID, friend_id: UUID):
+        request = await self.repo.check_exist_request(current_user, friend_id)
+
+        if request is None or request.status != "accepted":
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Friend not found")
+
+        await self.repo.delete_request(request)
+        await self.repo.commit()
+
     async def decline_request(self, current_user: UUID, friend_id: UUID):
         request = await self.repo.check_exist_request(current_user, friend_id)
 
