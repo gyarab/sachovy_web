@@ -5,15 +5,20 @@ from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
+
 class GameCreateSchema(BaseModel):
+    opponent_id: Optional[UUID] = Field(default="123e4567-e89b-12d3-a456-426614174000",
+        description="ID soupere. Funguje jenom kdyz souper je ve friend listu usera. Lze nechat prazdny",
+        examples=["123e4567-e89b-12d3-a456-426614174000"]
+    )
     color: Literal["white", "black", "random"] = Field(
         default="random",
-        description="Barva figur tvurce hry (white, black, random)"
+        description="Barva figur tvurce hry (white, black, random)",
     )
     time_control: str = Field(
         default="600+0",
         pattern=r"^\d+\+\d+$",
-        description="Casova kontrola ve formatu sekundy+increment (napr. 180+2)"
+        description="Casova kontrola ve formatu sekundy+increment (napr. 180+2)",
     )
     is_rated: bool = Field(default=True)
 
@@ -32,6 +37,7 @@ class GameResponse(BaseModel):
     termination: Optional[str] = None
     draw_offered_by: Optional[UUID] = None
 
+    is_privated: bool
     is_rated: bool
     white_elo: Optional[int] = None
     black_elo: Optional[int] = None

@@ -58,6 +58,7 @@ class Game(Base):
     termination: Mapped[Optional[str]] = mapped_column(nullable=True)  # "checkmate", "timeout", "resign"
     draw_offered_by: Mapped[Optional[uuid.UUID]] = mapped_column(PGUUID, nullable=True)
 
+    is_privated: Mapped[bool] = mapped_column(default=False, nullable=False)
     is_rated: Mapped[bool] = mapped_column(default=True, nullable=False)
     white_elo: Mapped[Optional[int]] = mapped_column(nullable=True)
     black_elo: Mapped[Optional[int]] = mapped_column(nullable=True)

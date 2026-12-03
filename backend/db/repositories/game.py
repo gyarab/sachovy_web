@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import select, or_, desc, func
+from sqlalchemy import select, or_, desc, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -43,7 +43,7 @@ class GameRepository:
         return games, total
 
     async def get_open_games(self, limit: int = 20, offset: int = 0) -> tuple[list[Game], int]:
-        count_stmt = select(func.count(Game.id)).where(Game.status == "waiting")
+        count_stmt = select(func.count(Game.id)).where(and_(Game.status == "waiting", Game.is_privated == False))
         total = await self.session.scalar(count_stmt) or 0
 
         stmt = (
@@ -52,7 +52,7 @@ class GameRepository:
                 joinedload(Game.white_player),
                 joinedload(Game.black_player),
             )
-            .where(Game.status == "waiting")
+            .where(and_(Game.status == "waiting", Game.is_privated == False))
             .order_by(desc(Game.created_at))
             .limit(limit)
             .offset(offset)
@@ -113,6 +113,9 @@ class GameRepository:
         game.winner_id = winner.id
         await self.session.flush()
         return game
+
+    async def refresh(self, instance):
+        await self.session.refresh(instance)
 
     async def commit(self):
         await self.session.commit()

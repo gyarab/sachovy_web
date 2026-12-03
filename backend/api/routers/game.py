@@ -114,6 +114,20 @@ async def join_game(game_id: uuid.UUID, current_user = Depends(get_current_user)
     await service.join_game(game_id, current_user)
     return {"Success": True}
 
+@router.patch("/invite/accept/{invite_id}", response_model=GameResponse,)
+async def accept_invite(invite_id: uuid.UUID,
+                        current_user = Depends(get_current_user),
+                        service: GameService = Depends(get_game_service)):
+    game = await service.accept_invite(current_user, invite_id)
+    return game
+
+@router.delete("/invite/decline/{invite_id}")
+async def decline_invite(invite_id: uuid.UUID,
+                         current_user = Depends(get_current_user),
+                         service: GameService = Depends(get_game_service)):
+    # dodelam pozdeji
+    pass
+
 @router.post("/{game_id}/resign",
              summary="Vzdani se ze hry",
              description="""

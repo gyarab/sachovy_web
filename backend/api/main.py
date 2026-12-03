@@ -1,7 +1,12 @@
+import asyncio
+import datetime
+
 from fastapi import FastAPI, APIRouter
 from fastapi.staticfiles import StaticFiles
 
 from pathlib import Path as path
+
+from backend.core.utils import cleanup_stale_games
 from backend.db.session import connect_db, close_db
 from backend.api.routers.user import router as user_router
 from backend.api.routers.game import router as game_router
@@ -10,10 +15,18 @@ from backend.api.routers.friends import router as friends_router
 # zivotni cyklus API. Pri zapnuti pripojime DB, pri vypnuti odpojime
 async def lifespan(app: FastAPI):
     await connect_db()
+    cleanup_task = asyncio.create_task(cleanup_stale_games())
 
     yield
 
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
+
     await close_db()
+
 app = FastAPI(lifespan=lifespan,
               description="""
                   # Chess Platform API

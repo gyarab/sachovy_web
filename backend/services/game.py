@@ -1,13 +1,17 @@
+import json
 import random
 import uuid
 from fastapi import HTTPException
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.status import HTTP_409_CONFLICT, HTTP_404_NOT_FOUND, HTTP_403_FORBIDDEN, HTTP_405_METHOD_NOT_ALLOWED
+from starlette.status import HTTP_409_CONFLICT, HTTP_404_NOT_FOUND, HTTP_403_FORBIDDEN, HTTP_405_METHOD_NOT_ALLOWED, \
+    HTTP_400_BAD_REQUEST
 
 from backend.db.models import Game
+from backend.db.repositories.friends import FriendsRepository
 from backend.db.repositories.game import GameRepository
 from backend.db.repositories.user import UserRepository
+from backend.db.storage import storage
 from backend.schemas.game import GameCreateSchema
 from backend.services.user import UserService
 
@@ -16,6 +20,7 @@ class GameService:
     def __init__(self, session: AsyncSession):
         self.repo = GameRepository(session)
         self.user_service = UserService(session)
+        self.friend_repo = FriendsRepository(session)
 
     async def get_user_games(self, user_id: uuid.UUID, limit: int = 20, offset: int = 0):
         games, total = await self.repo.get_games_by_user(user_id=user_id, limit=limit, offset=offset)
@@ -27,23 +32,89 @@ class GameService:
         }
 
     async def create_game(self, player_1: uuid.UUID, payload: GameCreateSchema):
-        color = payload.color
+        if payload.opponent_id is not None and payload.opponent_id == player_1:
+            raise HTTPException(
+                status_code=HTTP_400_BAD_REQUEST,
+                detail="You cannot challenge yourself",
+            )
+
         player = await self.user_service.get_user_by_id(player_1)
-        game = Game(is_rated=payload.is_rated, time_control=payload.time_control)
-        if payload.color == "random":
-            color = random.choice(["white", "black"])
+
+        color = random.choice(["white", "black"]) if payload.color == "random" else payload.color
+        base_seconds = int(payload.time_control.split("+")[0])
+        initial_time_ms = base_seconds * 1000
+
+        game = Game(
+            is_rated=payload.is_rated,
+            is_privated=payload.opponent_id is not None,
+            time_control=payload.time_control,
+            white_time_left_ms=initial_time_ms,
+            black_time_left_ms=initial_time_ms,
+            status="waiting",
+        )
+
         if color == "white":
             game.white_player_id = player.id
             game.white_elo = player.elo
-            game.black_player_id = None
-        elif color == "black":
-            game.white_player_id = None
+        else:
             game.black_player_id = player.id
             game.black_elo = player.elo
-        game.status = "waiting"
+
         game = await self.repo.create_game(game=game)
         await self.repo.commit()
+
+        if payload.opponent_id is not None:
+            check = await self.friend_repo.check_exist_request(
+                player_1, payload.opponent_id
+            )
+            if check is None or check.status != "accepted":
+                raise HTTPException(
+                    status_code=HTTP_403_FORBIDDEN,
+                    detail="Opponent must be in your friends list",
+                )
+
+            opponent = await self.user_service.get_user_by_id(payload.opponent_id)
+            invite_id = str(uuid.uuid4())
+
+            invite_data = {
+                "invite_id": invite_id,
+                "game_id": str(game.id),
+                "inviter_id": str(player.id),
+                "inviter_name": player.name,
+                "inviter_elo": player.elo,
+                "opponent_id": str(opponent.id),
+                "time_control": payload.time_control,
+                "is_rated": payload.is_rated,
+            }
+
+            await storage.set(
+                f"invite_id:{invite_id}",
+                json.dumps(invite_data),
+                ex=200,
+            )
+            print(invite_data)
+            # tady by mel byt websocket
+            # await notification_manager.send_to_user(opponent.id, {"type": "game_invite", "payload": invite_data})
+
         return game
+
+    async def accept_invite(self, current_user, invite_id: uuid.UUID):
+        invite_data = await storage.get(f"invite_id:{invite_id}")
+        if invite_data is None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Invite not found")
+        invite_data = json.loads(invite_data)
+        if str(invite_data["opponent_id"]) != str(current_user):
+            raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="This invite is not for you")
+        game = await self.repo.get_game_by_id(invite_data["game_id"])
+        if game is None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Game not found")
+        if game.status != "waiting":
+            raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is already started or finished")
+        result = await self.repo.join_game(game=game, white_player_id=current_user) if game.white_player_id is None else await self.repo.join_game(game=game, black_player_id=current_user)
+        await self.repo.commit()
+        await self.repo.refresh(game)
+        await storage.delete(f"invite_id:{invite_id}")
+        return result
 
     async def get_open_games(self, limit: int = 20, offset: int = 0) -> dict:
         games, total = await self.repo.get_open_games(limit=limit, offset=offset)
