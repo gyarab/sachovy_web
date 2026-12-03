@@ -26,23 +26,32 @@ MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 AVATARS_DIR = path("backend/media/avatars")
 router = APIRouter(prefix="/users",tags=["User"])
 
+
 @router.post(
     "/registration",
-    summary="Odeslani overovaciho kodu na e-mail",
+    summary="Zahájení registrace uživatele",
     description="""
-    Zahajeni registrace noveho uzivatele.
+    Zahájí registraci nového uživatele a odešle ověřovací kód
+    na zadanou e-mailovou adresu.
 
-    Endpoint prijima registracni udaje uzivatele a zahaji proces overeni e-mailove adresy.
-    Overovaci kod je vygenerovan a odeslan na zadanou e-mailovou adresu.
+    Průběh registrace:
+    - Přijme e-mail, heslo a uživatelské jméno.
+    - Ověří, zda již e-mailová adresa není registrována.
+    - Vygeneruje šestimístný ověřovací kód.
+    - Zahashuje heslo a uloží registrační údaje do Redis.
+    - Odešle ověřovací kód na e-mail uživatele.
 
-    - Overovaci kod je platny 10 minut.
-    - Kod je docasne ulozen v ulozisti Redis.
-    - Po obdrzeni kodu musi uzivatel pokracovat na endpoint /registration/verify.
-    - Pokud e-mailova adresa nebo uzivatelske jmeno jiz existuje, registrace neni zahajena.
+    Ověřovací kód je platný 10 minut.
 
-    Uspesna odpoved obsahuje potvrzeni o odeslani overovaciho kodu.
+    Po obdržení kódu musí uživatel pokračovat na endpoint
+    /users/registration/verify.
+
+    Možné chyby:
+    - 409 Conflict – e-mailová adresa je již registrována.
     """,
-    responses={409: {"description": "Email nebo jmeno uz existuje"}},
+    responses={
+        409: {"description": "E-mailová adresa je již registrována."},
+    },
     status_code=200,
 )
 async def user_registration(
@@ -52,27 +61,42 @@ async def user_registration(
 ):
     service = UserService(session)
     code = await service.prepare_registration(user)
-    background_tasks.add_task(EmailService.send_verification_email, user.email, code)
+    background_tasks.add_task(
+        EmailService.send_verification_email,
+        user.email,
+        code,
+    )
     return {"message": "Verification code sent to email"}
+
 
 @router.post(
     "/registration/verify",
     response_model=UserResponseSchema,
+    summary="Dokončení registrace pomocí ověřovacího kódu",
     description="""
-    Dokonceni registrace noveho uzivatele pomoci overovaciho kodu zaslaneho na e-mail.
+    Dokončí registraci uživatele pomocí ověřovacího kódu
+    zaslaného na jeho e-mailovou adresu.
 
-    Endpoint prijima overovaci kod a udaje potrebne k dokonceni registrace.
+    Průběh ověření:
+    - Ověří existenci dočasných registračních údajů v Redis.
+    - Zkontroluje správnost a platnost ověřovacího kódu.
+    - Po úspěšném ověření vytvoří uživatele v databázi.
+    - Odstraní dočasné registrační údaje z Redis.
+    - Vytvoří přihlašovací session uživatele.
+    - Uloží identifikátor session do HTTP cookie session_id.
 
-    - Kod musi byt platny a nesmi byt expirovany.
-    - Platnost overovaciho kodu je 10 minut od jeho vygenerovani.
-    - Po uspesnem overeni je uzivatel vytvoren v databazi.
-    - Uzivateli je automaticky vytvorena prihlasovaci session.
-    - Identifikator session_id je ulozen do HTTP cookie.
+    Platnost kódu je 10 minut.
+    Uživatel má maximálně 5 neúspěšných pokusů.
+    Po překročení limitu musí registraci zahájit znovu.
 
-    Odpoved obsahuje informace o novem uzivateli podle UserResponseSchema.
+    Možné chyby:
+    - 400 Bad Request – neplatný nebo expirovaný kód.
+    - 429 Too Many Requests – překročen maximální počet pokusů.
     """,
-    summary="Potvrzeni registrace kodem z e-mailu",
-    responses={400: {"description": "Neplatny nebo expirovany kod"}},
+    responses={
+        400: {"description": "Neplatný nebo expirovaný ověřovací kód."},
+        429: {"description": "Překročen maximální počet pokusů o ověření."},
+    },
     status_code=200,
 )
 async def verify_registration(
@@ -93,20 +117,29 @@ async def verify_registration(
 
 @router.post(
     "/auth/login",
-    summary="Prihlaseni",
+    summary="Přihlášení uživatele",
     description="""
-    Prihlaseni existujiciho uzivatele do aplikace.
+    Přihlásí existujícího uživatele do aplikace pomocí e-mailové adresy
+    a hesla.
 
-    Endpoint prijima prihlasovaci udaje (login a heslo) a overuje jejich spravnost.
+    Průběh přihlášení:
+    - Vyhledá uživatele podle e-mailové adresy.
+    - Ověří správnost zadaného hesla.
+    - Vytvoří novou přihlašovací session.
+    - Uloží session do Redis.
+    - Předá identifikátor session klientovi prostřednictvím HTTP cookie.
 
-    - Pri spravnych udajich je vytvorena nova uzivatelska session.
-    - Identifikator session_id je ulozen do HTTP cookie.
-    - Cookie je nastavena jako HttpOnly a SameSite=Lax.
-    - Pri nespravnem loginu nebo hesle je vracena chyba 401 Unauthorized.
+    Cookie session_id je nastavena jako HttpOnly a SameSite=Lax.
 
-    Po uspesnem prihlaseni muze uzivatel pristupovat k endpointum vyzadujicim autentizaci.
+    Pokud požadavek obsahuje předchozí session cookie,
+    odpovídající session v Redis je před vytvořením nové odstraněna.
+
+    Možné chyby:
+    - 401 Unauthorized – nesprávná e-mailová adresa nebo heslo.
     """,
-    responses={401: {"description": "Nespravny login nebo heslo"}},
+    responses={
+        401: {"description": "Nesprávná e-mailová adresa nebo heslo."},
+    },
     status_code=200,
 )
 async def user_login(
@@ -129,22 +162,40 @@ async def user_login(
 
 @router.post(
     "/auth/logout",
-    summary="Odhlaseni",
+    summary="Odhlášení uživatele",
     description="""
-    Odhlaseni aktualne prihlaseneho uzivatele.
+    Odhlásí aktuálně přihlášeného uživatele a ukončí jeho session.
 
-    Endpoint ukonci aktualni prihlasovaci session.
+    Průběh odhlášení:
+    - Získá identifikátor session z HTTP cookie session_id.
+    - Odstraní odpovídající session z Redis.
+    - Odstraní cookie session_id z prohlížeče.
 
-    - Identifikator session_id je ziskan z HTTP cookie.
-    - Session je odstranena z uloziste Redis.
-    - Cookie session_id je odstranena z prohlizece.
-    - Pokud uzivatel nema platnou session cookie, endpoint vraci chybu 401 Unauthorized.
+    Po úspěšném odhlášení již nelze původní session použít
+    k autentizaci uživatele.
 
-    Po uspesnem odhlaseni jiz nelze puvodni session pouzit k autentizaci.
+    Možné chyby:
+    - 401 Unauthorized – požadavek neobsahuje session cookie.
     """,
-    responses={401: {"description": "Uzivatel neni prihlaseny"}},
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+    },
     status_code=200,
 )
+async def user_logout(
+    response: Response,
+    session_id=Cookie(None),
+):
+    if session_id is None:
+        raise HTTPException(
+            status_code=401,
+            detail="User not authorized",
+        )
+
+    response.delete_cookie(key="session_id")
+    await storage.delete(f"session_id:{session_id}")
+
+    return {"success": True}
 async def user_logout(response: Response, session_id=Cookie(None)):
     if session_id is None:
         raise HTTPException(status_code=401, detail="User not authorized")
@@ -155,200 +206,335 @@ async def user_logout(response: Response, session_id=Cookie(None)):
 
     return {"success": True}
 
-@router.get("/current_user",
-            response_model=UserResponseSchema,
-            summary="Ziskani informaci o uzivateli",
-            description="""
-            Ziskani informaci o aktualne prihlasenem uzivateli.
 
-            Identita uzivatele je overena pomoci session_id ulozeneho v HTTP cookie.
+@router.get(
+    "/current_user",
+    response_model=UserResponseSchema,
+    summary="Získání informací o aktuálním uživateli",
+    description="""
+    Vrátí informace o aktuálně přihlášeném uživateli.
 
-            Endpoint vraci informace o vlastnim uzivatelskem uctu podle UserResponseSchema.
+    Identita uživatele je ověřena pomocí závislosti get_current_user.
 
-            Mozne chyby:
-            - 401 Unauthorized – uzivatel neni prihlasen nebo nema platnou session.
-            - 404 Not Found – uzivatel nebyl nalezen v databazi.
-            """,
-            responses={401: {"description": "Uzivatel neni prihlaseny"},
-                       404: {"description": "Uzivatel nenalezen"}},
-            status_code=200,)
-async def me(session: AsyncSession = Depends(get_session),
-                           current_user= Depends(get_current_user)):
+    Odpověď obsahuje:
+    - UUID uživatele.
+    - Uživatelské jméno.
+    - E-mailovou adresu.
+    - URL profilového obrázku.
+    - ELO hodnocení.
+    - Počet výher, proher a remíz.
+
+    Endpoint vyžaduje platnou přihlašovací session.
+
+    Možné chyby:
+    - 401 Unauthorized – uživatel není přihlášen nebo nemá platnou session.
+    - 404 Not Found – uživatel nebyl nalezen.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        404: {"description": "Uživatel nebyl nalezen."},
+    },
+    status_code=200,
+)
+async def me(
+    session: AsyncSession = Depends(get_session),
+    current_user=Depends(get_current_user),
+):
     service = UserService(session)
     user = await service.get_user_by_id(current_user)
     return user
 
-@router.get("/{user_id}",
-            summary="Ziskani informaci o uzivateli",
-            description="""
-            Ziskani verejne dostupnych informaci o uzivateli podle jeho UUID.
 
-            Endpoint umoznuje zobrazit profil libovolneho uzivatele bez nutnosti autentizace.
+@router.get(
+    "/users/{user_id}",
+    response_model=UserResponseSchema,
+    summary="Získání veřejného profilu uživatele",
+    description="""
+    Vrátí veřejně dostupné informace o uživateli podle jeho UUID.
 
-            - Parametr user_id predstavuje UUID hledaneho uzivatele.
-            - Odpoved obsahuje informace definovane v UserResponseSchema.
-            - Pokud uzivatel neexistuje, endpoint vraci chybu 404 Not Found.
+    Endpoint umožňuje zobrazit profil libovolného uživatele
+    bez nutnosti přihlášení.
 
-            Endpoint lze vyuzit napr. pri zobrazovani profilu soupere nebo jineho hrace.
-            """,
-            responses={404: {"description": "Uzivatel nenalezen"}},
-            response_model=UserResponseSchema,
-            status_code=200,)
-async def get_user(user_id: UUID, session: AsyncSession = Depends(get_session)):
+    Parametry:
+    - user_id – UUID identifikátor hledaného uživatele.
+
+    Odpověď obsahuje informace definované v UserResponseSchema.
+
+    Možné chyby:
+    - 404 Not Found – uživatel nebyl nalezen.
+    """,
+    responses={
+        404: {"description": "Uživatel nebyl nalezen."},
+    },
+    status_code=200,
+)
+async def get_user(
+    user_id: UUID,
+    session: AsyncSession = Depends(get_session),
+):
     service = UserService(session)
     user = await service.get_user_by_id(user_id)
     return user
 
-@router.patch("/change_name",
-              summary="Uprava jmena uzivatele",
-              description="""
-              Zmena uzivatelskeho jmena aktualne prihlaseneho uzivatele.
 
-              Endpoint prijima nove uzivatelske jmeno a provadi jeho aktualizaci v databazi.
+@router.patch(
+    "/users/change_name",
+    summary="Změna uživatelského jména",
+    description="""
+    Změní uživatelské jméno aktuálně přihlášeného uživatele.
 
-              - Zmenu muze provest pouze prihlaseny uzivatel.
-              - Uzivatel muze menit pouze sve vlastni jmeno.
-              - Identita uzivatele je urcena pomoci session_id v HTTP cookie.
-              - Pokud uzivatel neni nalezen, je vracena chyba 404 Not Found.
+    Průběh změny:
+    - Přijme nové uživatelské jméno.
+    - Identifikuje uživatele pomocí přihlašovací session.
+    - Ověří existenci uživatele v databázi.
+    - Aktualizuje uživatelské jméno.
+    - Potvrdí změny v databázi.
 
-              Po uspesne zmene endpoint vraci potvrzeni o provedeni operace.
-              """,
-              responses={404: {"description": "Uzivatel nenalezen"},
-                         401: {"description": "Uzivatel neni prihlaseny"}},
-              status_code=200,)
-async def change_name(new_name: ChangeNameSchema, session: AsyncSession = Depends(get_session),
-                      current_user: UUID = Depends(get_current_user),
-                      service: UserService = Depends(get_user_service)):
+    Omezení:
+    - Změnu může provést pouze přihlášený uživatel.
+    - Uživatel může změnit pouze své vlastní jméno.
+    - Nové jméno musí obsahovat 3 až 50 znaků.
+
+    Možné chyby:
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 404 Not Found – uživatel nebyl nalezen.
+    - 422 Unprocessable Entity – neplatné uživatelské jméno.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        404: {"description": "Uživatel nebyl nalezen."},
+        422: {"description": "Neplatné uživatelské jméno."},
+    },
+    status_code=200,
+)
+async def change_name(
+    new_name: ChangeNameSchema,
+    session: AsyncSession = Depends(get_session),
+    current_user: UUID = Depends(get_current_user),
+    service: UserService = Depends(get_user_service),
+):
     await service.change_username(current_user, new_name.name)
     return {"success": True}
 
-@router.post("/avatar",
-             response_model=UserResponseSchema,
-             description="""
-             Nahrani nebo aktualizace profilove fotografie aktualne prihlaseneho uzivatele.
 
-             Endpoint prijima obrazovy soubor ve formatu podporovanem knihovnou Pillow.
+@router.post(
+    "/avatar",
+    response_model=UserResponseSchema,
+    summary="Nahrání nebo změna profilového obrázku",
+    description="""
+    Nahraje nový profilový obrázek aktuálně přihlášeného uživatele
+    nebo nahradí jeho stávající obrázek.
 
-             Prubeh zpracovani:
-             - Kontrola maximalni velikosti souboru (5 MB).
-             - Overeni, zda je soubor platnym obrazovym souborem.
-             - Prevedeni obrazku do barevneho prostoru RGB.
-             - Zmenseni obrazku na maximalni rozmery 256 x 256 px.
-             - Konverze a ulozeni obrazku ve formatu WEBP.
-             - Aktualizace avatar_url v databazi uzivatele.
+    Průběh zpracování:
+    1. Přijme obrazový soubor ve formátu multipart/form-data.
+    2. Zkontroluje maximální velikost souboru 5 MB.
+    3. Ověří platnost obrázku pomocí knihovny Pillow.
+    4. Převede obrázek do barevného prostoru RGB.
+    5. Zmenší obrázek na maximální rozměry 256 × 256 px.
+    6. Převede obrázek do formátu WEBP.
+    7. Uloží obrázek do adresáře backend/media/avatars.
+    8. Aktualizuje avatar_url uživatele v databázi.
+    9. Po úspěšné aktualizaci odstraní předchozí obrázek,
+       pokud existuje.
 
-             Mozne chyby:
-             - 400 Bad Request – soubor neni platnym obrazkem.
-             - 401 Unauthorized – uzivatel neni prihlasen.
-             - 404 Not Found – uzivatel nebyl nalezen.
-             - 413 Payload Too Large – soubor prekrocil maximalni velikost 5 MB.
+    Omezení:
+    - Maximální velikost nahrávaného souboru je 5 MB.
+    - Výsledný obrázek je uložen ve formátu WEBP.
+    - Maximální rozměry jsou 256 × 256 px.
+    - Nahrávání vyžaduje přihlášení.
 
-             Odpoved obsahuje aktualizovane informace o uzivateli podle UserResponseSchema.
-             """,
-             summary="Zmena fotky uzivatele",
-             responses={401: {"description": "Uzivatel neni prihlaseny"},
-                         404: {"description": "Uzivatel nenalezen"},
-                         413: {"description": "Soubor je prilis velky"},
-                        400: {"description": "Neplatny soubor"},
-                        },
-             status_code=200,)
+    Možné chyby:
+    - 400 Bad Request – neplatný obrazový soubor.
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 404 Not Found – uživatel nebyl nalezen.
+    - 413 Payload Too Large – soubor překročil 5 MB.
+    - 422 Unprocessable Entity – nebyl předán požadovaný soubor.
+    """,
+    responses={
+        400: {"description": "Nahraný soubor není platným obrázkem."},
+        401: {"description": "Uživatel není přihlášen."},
+        404: {"description": "Uživatel nebyl nalezen."},
+        413: {"description": "Soubor překročil maximální velikost 5 MB."},
+        422: {"description": "Nebyl předán požadovaný obrazový soubor."},
+    },
+    status_code=200,
+)
 async def upload_avatar(
     file: UploadFile = File(...),
     service: UserService = Depends(get_user_service),
     current_user_id: uuid.UUID = Depends(get_current_user),
 ):
-    # 1. overujeme velikost souboru
     contents = await file.read()
-    if len(contents) > MAX_FILE_SIZE:
-        raise HTTPException(status_code=413, detail="File too large (max 5 MB)")
 
-    # 2. otevirame a zmensujeme pomoci Pillow
+    if len(contents) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="File too large (max 5 MB)",
+        )
+
     try:
         image = Image.open(io.BytesIO(contents))
         image = image.convert("RGB")
-        image.thumbnail((256, 256))  # zmensujeme do 256x256
+        image.thumbnail((256, 256))
     except UnidentifiedImageError:
-        raise HTTPException(status_code=400, detail="Invalid image file")
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid image file",
+        )
 
-    # 3. ulozime soubor do media/avatars
     filename = f"{uuid.uuid4().hex}.webp"
     filepath = AVATARS_DIR / filename
     image.save(filepath, format="WEBP", quality=85)
 
-    user = await service.update_avatar(current_user_id, f"/backend/media/avatars/{filename}")
+    user = await service.update_avatar(
+        current_user_id,
+        f"/backend/media/avatars/{filename}",
+    )
     return user
 
-@router.patch("/change_password",
-              summary="Zmena hesla",
-              description="""
-              Zmena hesla aktualne prihlaseneho uzivatele.
 
-              Endpoint prijima stare heslo, nove heslo a jeho potvrzeni.
+@router.patch(
+    "/users/change_password",
+    summary="Změna hesla uživatele",
+    description="""
+    Změní heslo aktuálně přihlášeného uživatele.
 
-              Podminky zmeny:
-              - Uzivatel musi byt prihlasen.
-              - Stare heslo musi odpovidat heslu ulozenemu v databazi.
-              - Nove heslo a jeho potvrzeni se musi shodovat.
-              - Nove heslo je pred ulozenim zabezpeceno pomoci hashovaci funkce.
+    Požadované údaje:
+    - old_password – současné heslo.
+    - new_password – nové heslo.
+    - confirm_password – potvrzení nového hesla.
 
-              Po uspesne zmene je puvodni hash hesla nahrazen novym.
+    Průběh změny:
+    1. Ověří existenci uživatele v databázi.
+    2. Zkontroluje správnost současného hesla.
+    3. Ověří shodu nového hesla a jeho potvrzení.
+    4. Zahashuje nové heslo.
+    5. Aktualizuje hash hesla v databázi.
+    6. Potvrdí změny v databázi.
 
-              Mozne chyby:
-              - 400 Bad Request – nove heslo a jeho potvrzeni se neshoduji.
-              - 401 Unauthorized – stare heslo neni spravne.
-              - 404 Not Found – uzivatel nebyl nalezen.
-              """,
-              responses={401: {"description": "Nespravne stare heslo"},
-                         404: {"description": "Uzivatel nenalezen"},
-                         400: {"description": "Hesla se neshoduji"},
-                         },
-              status_code=200,)
-async def change_password(schema: ChangePasswordSchema, service: UserService = Depends(get_user_service),
-                          current_user: UUID = Depends(get_current_user)):
-    await service.change_password(user_id=current_user,
-                                  old_password=schema.old_password,
-                                  new_password=schema.new_password,
-                                  confirm_password=schema.confirm_password)
-    return (
-        {"success": True},
+    Nové heslo musí obsahovat minimálně 5 znaků.
+
+    Možné chyby:
+    - 400 Bad Request – nová hesla se neshodují.
+    - 401 Unauthorized – současné heslo není správné.
+    - 404 Not Found – uživatel nebyl nalezen.
+    - 422 Unprocessable Entity – neplatné vstupní údaje.
+    """,
+    responses={
+        400: {"description": "Nová hesla se neshodují."},
+        401: {"description": "Současné heslo není správné."},
+        404: {"description": "Uživatel nebyl nalezen."},
+        422: {"description": "Neplatné vstupní údaje."},
+    },
+    status_code=200,
+)
+async def change_password(
+    schema: ChangePasswordSchema,
+    service: UserService = Depends(get_user_service),
+    current_user: UUID = Depends(get_current_user),
+):
+    await service.change_password(
+        user_id=current_user,
+        old_password=schema.old_password,
+        new_password=schema.new_password,
+        confirm_password=schema.confirm_password,
     )
-@router.get("/leaderboard",
-            summary="Ziskani leaderboardu",
-            description="""
-            Ziskani aktualniho zebricku uzivatelu.
+    return {"success": True}
 
-            Endpoint vraci poradi uzivatelu podle jejich herniho vykonu a zaroven informaci o aktualni pozici prihlaseneho uzivatele.
 
-            Data lze vyuzit pro zobrazeni globalniho zebricku v aplikaci.
+@router.get(
+    "/leaderboard",
+    summary="Získání globálního žebříčku uživatelů",
+    description="""
+    Vrátí aktuální žebříček uživatelů podle jejich herního výkonu.
 
-            - Pristup je povolen pouze prihlasenym uzivatelum.
-            - Odpoved obsahuje leaderboard a informace o pozici aktualniho uzivatele.
-            """,
-            responses={401: {"description": "Uzivatel neni prihlaseny"}},
-            status_code=200,)
-async def get_leaderboard(service: UserService = Depends(get_user_service), current_user: UUID= Depends(get_current_user)):
+    Žebříček využívá herní statistiky a ELO hodnocení uživatelů.
+
+    Odpověď obsahuje:
+    - Seznam uživatelů v žebříčku.
+    - Herní statistiky jednotlivých uživatelů.
+    - ELO hodnocení.
+    - Informace o aktuální pozici přihlášeného uživatele.
+
+    Konkrétní struktura odpovědi je určena implementací metody
+    UserRepository.get_leaderboard().
+
+    Endpoint je dostupný pouze přihlášeným uživatelům.
+
+    Možné chyby:
+    - 401 Unauthorized – uživatel není přihlášen.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+    },
+    status_code=200,
+)
+async def get_leaderboard(
+    service: UserService = Depends(get_user_service),
+    current_user: UUID = Depends(get_current_user),
+):
     leaderboard = await service.get_leaderboard(current_user)
     return leaderboard
 
-@router.get("/games",response_model=PaginatedGamesResponse,
-            summary="Ziskani her uzivatele",
-            description="""
-            Ziskani historie her aktualne prihlaseneho uzivatele.
 
-            Endpoint vraci strankovany seznam her, kterych se uzivatel zucastnil.
+@router.get(
+    "/games",
+    response_model=PaginatedGamesResponse,
+    summary="Získání historie her uživatele",
+    description="""
+    Vrátí stránkovaný seznam her, kterých se aktuálně přihlášený
+    uživatel zúčastnil.
 
-            Parametry:
-            - limit – maximalni pocet her vracenych v jedne odpovedi (1–100, vychozi hodnota 20).
-            - offset – pocet preskocenych zaznamu od zacatku seznamu (vychozi hodnota 0).
+    Výsledky jsou získávány prostřednictvím GameService.get_user_games().
 
-            Odpoved odpovida strukture PaginatedGamesResponse.
+    Parametry stránkování:
 
-            Endpoint vyzaduje autentizaci uzivatele.
-            """,
-            responses={401: {"description": "Uzivatel neni prihlaseny"}},
-            status_code=200,)
-async def get_user_games(service: GameService = Depends(get_game_service),
-                         current_user: UUID = Depends(get_current_user),
-                         limit: Annotated[int, Query(ge=1, le=100, description="Pocet her na stranku")] = 20,
-                         offset: Annotated[int, Query(ge=0, description="Posun od zacatku")] = 0):
-    return await service.get_user_games(current_user, limit=limit, offset=offset)
+    - limit – maximální počet her vrácených v jedné odpovědi.
+      Povolený rozsah je 1 až 100. Výchozí hodnota je 20.
+    - offset – počet záznamů přeskočených od začátku seznamu.
+      Výchozí hodnota je 0.
+
+    Příklady použití:
+
+    - První stránka: /users/games?limit=20&offset=0
+    - Druhá stránka: /users/games?limit=20&offset=20
+    - Třetí stránka: /users/games?limit=20&offset=40
+
+    Odpověď odpovídá schématu PaginatedGamesResponse.
+
+    Endpoint vyžaduje platnou přihlašovací session.
+
+    Možné chyby:
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 422 Unprocessable Entity – neplatná hodnota limit nebo offset.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        422: {"description": "Neplatné parametry stránkování."},
+    },
+    status_code=200,
+)
+async def get_user_games(
+    service: GameService = Depends(get_game_service),
+    current_user: UUID = Depends(get_current_user),
+    limit: Annotated[
+        int,
+        Query(
+            ge=1,
+            le=100,
+            description="Maximální počet her na stránce (1–100).",
+        ),
+    ] = 20,
+    offset: Annotated[
+        int,
+        Query(
+            ge=0,
+            description="Počet záznamů přeskočených od začátku seznamu.",
+        ),
+    ] = 0,
+):
+    return await service.get_user_games(
+        current_user,
+        limit=limit,
+        offset=offset,
+    )
