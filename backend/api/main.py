@@ -12,9 +12,15 @@ from backend.api.routers.user import router as user_router
 from backend.api.routers.game import router as game_router
 from backend.api.routers.friends import router as friends_router
 
-# zivotni cyklus API. Pri zapnuti pripojime DB, pri vypnuti odpojime
+
+# Životní cyklus API.
+# Při spuštění se připojí databáze a spustí úloha
+# pro automatické čištění neaktivních her.
+# Při vypnutí se úloha ukončí a databáze odpojí.
+
 async def lifespan(app: FastAPI):
     await connect_db()
+
     cleanup_task = asyncio.create_task(cleanup_stale_games())
 
     yield
@@ -27,54 +33,136 @@ async def lifespan(app: FastAPI):
 
     await close_db()
 
-app = FastAPI(lifespan=lifespan,
-              description="""
-                  # Chess Platform API
 
-                  Backend API pro online sachovou platformu.
+app = FastAPI(
+    lifespan=lifespan,
+    title="Chess Platform API",
+    summary="Backend API pro online šachovou platformu.",
+    description="""
+# Chess Platform API
 
-                  Aplikace umoznuje uzivatelum vytvaret herni mistnosti,
-                  pripojovat se do her, hrat sachove partie a komunikovat
-                  s ostatnimi hraci.
+Backendové rozhraní online šachové platformy umožňující registraci
+uživatelů, správu hráčských profilů, vytváření herních místností
+a hraní šachových partií v reálném čase.
 
-                  ## Hlavni funkce
+API poskytuje také funkce pro správu přátel, komunikaci mezi hráči
+prostřednictvím herních pozvánek, evidenci herních výsledků
+a zobrazování žebříčku hráčů.
 
-                  - **Authentication** – registrace, prihlaseni a odhlaseni uzivatelu.
-                  - **User profiles** – sprava uzivatelskych profilu a avataru.
-                  - **Games** – vytvareni her, pripojovani hracu a sprava hernich mistnosti.
-                  - **Chess gameplay** – provadeni a validace sachovych tahu.
-                  - **Draw offers** – nabizeni, prijimani a odmitani remizy.
-                  - **Leaderboard** – zebricek hracu a jejich herni statistiky.
+## Hlavní funkce API
 
-                  ## Authentication
+### 1. Uživatelské účty a autentizace
+- Registrace nových uživatelů pomocí e-mailové adresy.
+- Ověření e-mailové adresy prostřednictvím jednorázového kódu.
+- Přihlášení a odhlášení uživatelů.
+- Správa uživatelského jména a hesla.
+- Zobrazení vlastního profilu a veřejných profilů ostatních hráčů.
+- Nahrávání a aktualizace profilových fotografií.
 
-                  Autentizace uzivatelu probiha pomoci session cookie `session_id`.
+### 2. Herní místnosti
+- Vytváření nových herních místností.
+- Výběr barvy šachových figur.
+- Nastavení časové kontroly a herního režimu.
+- Vytváření soukromých her pro konkrétního soupeře.
+- Prohlížení dostupných herních místností.
+- Připojování hráčů do existujících her.
+- Přijímání herních pozvánek.
 
-                  Chranene endpointy vyzaduji platnou prihlasovaci session.
+### 3. Správa šachových partií
+- Evidence průběhu jednotlivých her.
+- Ukládání aktuální pozice šachovnice ve formátu FEN.
+- Uchovávání historie tahů ve formátu PGN.
+- Evidence herního stavu a výsledku partie.
+- Sledování zbývajícího času jednotlivých hráčů.
+- Možnost vzdát probíhající partii.
 
-                  ## General information
+### 4. Nabídky remízy
+- Odesílání nabídky remízy soupeři.
+- Přijetí nabídky a ukončení partie remízou.
+- Odmítnutí nabídky remízy.
+- Zrušení vlastní aktivní nabídky.
 
-                  - Format komunikace: JSON
-                  - Protocol: HTTP / HTTPS
-                  - API documentation: OpenAPI / Swagger UI
-                  """,
-              version="1.0.0",
-              contact={
-                  "name": "Gyarab.cz",
-              },
-              docs_url="/docs",
-              redoc_url="/redoc",
-              openapi_url="/openapi.json",)
+### 5. Přátelé a uživatelské vztahy
+- Zobrazování seznamu přátel.
+- Odesílání žádostí o přátelství.
+- Zobrazování příchozích žádostí.
+- Přijímání a odmítání žádostí.
+- Odebírání uživatelů ze seznamu přátel.
+- Blokování a odblokování uživatelů.
+
+### 6. Statistiky a žebříček
+- Zobrazování globálního žebříčku hráčů.
+- Evidence počtu vítězství, proher a remíz.
+- Sledování ELO hodnocení hráčů.
+- Zobrazování historie odehraných partií.
+- Stránkování seznamu her.
+
+## Autentizace a zabezpečení
+
+Autentizace uživatelů je založena na identifikátoru
+`session_id`, který je ukládán do HTTP cookie.
+
+- Přihlašovací session jsou uchovávány v úložišti Redis.
+- Chráněné endpointy vyžadují platnou session.
+- Cookie je při přihlášení nastavena jako `HttpOnly`
+  a `SameSite=Lax`.
+- Při odhlášení je session odstraněna z úložiště Redis.
+- Registrace využívá ověření e-mailové adresy pomocí
+  jednorázového kódu s omezenou platností.
+
+## Technické informace
+
+- **Backend framework:** FastAPI
+- **Databáze:** SQL databáze prostřednictvím SQLAlchemy
+- **Databázová komunikace:** Asynchronní přístup
+- **Session storage:** Redis
+- **Formát dat:** JSON
+- **Komunikační protokol:** HTTP / HTTPS
+- **Identifikátory:** UUID
+- **Dokumentace:** OpenAPI, Swagger UI a ReDoc
+
+## Verze API
+
+Aktuální verze API: `v1`
+
+Všechny aplikační endpointy jsou dostupné pod prefixem:
+
+`/api/v1`
+
+## Dokumentace
+
+- **Swagger UI:** `/docs`
+- **ReDoc:** `/redoc`
+- **OpenAPI JSON:** `/openapi.json`
+
+API je určeno pro komunikaci s klientskou aplikací
+online šachové platformy.
+""",
+    version="1.0.0",
+    contact={
+        "name": "Gyarab.cz",
+    },
+    docs_url="/docs",
+    redoc_url="/redoc",
+    openapi_url="/openapi.json",
+)
+
 
 api_router = APIRouter(prefix="/api/v1")
 
 MEDIA_DIR = path("backend/media/avatars")
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
 
-app.mount("/backend/media", StaticFiles(directory="backend/media"), name="media")
+app.mount(
+    "/backend/media",
+    StaticFiles(directory="backend/media"),
+    name="media",
+)
 
-# pripojeni routeru
+# Připojení jednotlivých routerů
+
 api_router.include_router(user_router)
 api_router.include_router(game_router)
 api_router.include_router(friends_router)
+
 app.include_router(api_router)

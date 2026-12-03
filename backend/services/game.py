@@ -90,7 +90,7 @@ class GameService:
             await storage.set(
                 f"invite_id:{invite_id}",
                 json.dumps(invite_data),
-                ex=200,
+                ex=60,
             )
             print(invite_data)
             # tady by mel byt websocket

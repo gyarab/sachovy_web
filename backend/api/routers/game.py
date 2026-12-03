@@ -12,269 +12,530 @@ from backend.services.game import GameService
 
 router = APIRouter(prefix="/games", tags=["Games"])
 
-@router.post("/create",
-             response_model=GameResponse,
-             summary="vytvareni nove hry",
-            description="""
-            Vytvoreni nove herni mistnosti.
-            
-            Endpoint vytvori novou hru pro aktualne prihlaseneho uzivatele.
-            
-            - Vytvoreni hry vyzaduje autentizaci.
-            - Udaje o nove hre jsou predavany pomoci GameCreateSchema.
-            - Pokud nejsou zadany zadne parametry, pouziji se vychozi hodnoty schema.
-            - Vytvorena hra je ulozena do databaze.
-            - Odpoved obsahuje informace o vytvorene hre podle GameResponse.
-            
-            Uzivatel musi existovat v databazi.
-            """,
-             responses={401: {"description": "Uzivatel neni prihlaseny"},
-                        404: {"description": "Uzivatel nenalezen"},},
-             status_code=200,)
+
+@router.post(
+    "/create",
+    response_model=GameResponse,
+    summary="Vytvoření nové herní místnosti",
+    description="""
+    Vytvoří novou šachovou hru pro aktuálně přihlášeného uživatele.
+
+    Endpoint podporuje dva režimy vytváření her:
+
+    **1. Veřejná hra**
+    - Pokud není zadán parametr `opponent_id`, vytvoří se veřejná herní místnost.
+    - Hra se uloží ve stavu `waiting`.
+    - Do místnosti se může připojit libovolný jiný uživatel.
+    - Hra začne po připojení druhého hráče.
+
+    **2. Soukromá hra prostřednictvím pozvánky**
+    - Pokud je zadán parametr `opponent_id`, vytvoří se soukromá herní místnost.
+    - Parametr musí obsahovat UUID uživatele, kterého chce aktuální
+      uživatel vyzvat ke hře.
+    - Pozvat lze pouze uživatele, který je v seznamu přátel
+      aktuálně přihlášeného uživatele.
+    - Po vytvoření hry je automaticky vygenerována pozvánka
+      a uložena do Redis.
+    - Pozvaný uživatel může pozvánku přijmout prostřednictvím
+      endpointu `/invite/accept/{invite_id}`.
+    - Po přijetí pozvánky je druhý hráč přidán do herní místnosti
+      a hra může začít.
+    - Pokud pozvánka není přijata, hra a pozvánka jsou po
+      5 minutách automaticky odstraněny.
+    - Do soukromé hry se nemohou připojit ostatní uživatelé
+      prostřednictvím běžného endpointu pro připojení do hry.
+
+    **Parametry požadavku (GameCreateSchema):**
+    - `opponent_id` – UUID přítele, kterého chce uživatel vyzvat.
+      Pokud není zadán, vytvoří se veřejná hra.
+    - `color` – požadovaná barva figur tvůrce hry (`white`, `black`, `random`).
+    - `time_control` – časová kontrola ve formátu sekundy+increment
+      (např. `600+0`, `180+2`).
+    - `is_rated` – určuje, zda se jedná o hodnocenou partii.
+
+    **Podmínky:**
+    - Uživatel musí být přihlášen.
+    - Uživatel musí existovat v databázi.
+    - Uživatel nemůže vyzvat sám sebe.
+    - Při vytváření soukromé hry musí být soupeř v seznamu přátel.
+
+    **Možné chyby:**
+    - 400 Bad Request – uživatel nemůže vyzvat sám sebe.
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 403 Forbidden – vybraný soupeř není v seznamu přátel.
+    - 404 Not Found – aktuální uživatel nebo vybraný soupeř nebyl nalezen.
+
+    Odpověď obsahuje informace o vytvořené herní místnosti
+    podle schématu GameResponse.
+    """,
+    responses={
+        400: {"description": "Uživatel nemůže vyzvat sám sebe."},
+        401: {"description": "Uživatel není přihlášen."},
+        403: {"description": "Vybraný soupeř není v seznamu přátel."},
+        404: {"description": "Uživatel nebyl nalezen."},
+    },
+    status_code=200,
+)
 async def create_game(
-    payload: GameCreateSchema = GameCreateSchema(),
-    service: GameService = Depends(get_game_service),
-    current_user: uuid.UUID = Depends(get_current_user),
+        payload: GameCreateSchema = GameCreateSchema(),
+        service: GameService = Depends(get_game_service),
+        current_user: uuid.UUID = Depends(get_current_user),
 ):
     game = await service.create_game(current_user, payload)
     return game
 
-@router.get("/open",
-            response_model=PaginatedGamesResponse,
-            summary="Ziskani otevrenych her",
-            description="""
-            Ziskani seznamu otevrenych her, do kterych se mohou zapojit dalsi uzivatele.
-            
-            Endpoint vraci strankovany seznam dostupnych her.
-            
-            Parametry:
-            - limit – maximalni pocet her v jedne odpovedi (1–100, vychozi hodnota 20).
-            - offset – pocet preskocenych zaznamu (vychozi hodnota 0).
-            
-            Odpoved odpovida strukture PaginatedGamesResponse.
-            
-            Endpoint je verejne dostupny a nevyzaduje autentizaci.
-            """,
-            responses={401: {"description": "Uzivatel neni prihlaseny"}},
-            status_code=200,)
+
+@router.get(
+    "/open",
+    response_model=PaginatedGamesResponse,
+    summary="Získání seznamu otevřených her",
+    description="""
+    Vrátí stránkovaný seznam veřejných her, do kterých se mohou
+    připojit další uživatelé.
+
+    Seznam je získáván prostřednictvím metody
+    `GameService.get_open_games()`.
+
+    **Parametry stránkování:**
+    - `limit` – maximální počet her vrácených v jedné odpovědi.
+      Povolený rozsah je 1 až 100. Výchozí hodnota je 20.
+    - `offset` – počet záznamů přeskočených od začátku seznamu.
+      Výchozí hodnota je 0.
+
+    **Struktura odpovědi:**
+    - `items` – seznam dostupných her.
+    - `total` – celkový počet odpovídajících her.
+    - `limit` – maximální počet her na stránce.
+    - `offset` – aktuální posun v seznamu.
+
+    Endpoint je veřejně dostupný a nevyžaduje autentizaci.
+
+    **Možné chyby:**
+    - 422 Unprocessable Entity – neplatné parametry stránkování.
+    """,
+    responses={
+        422: {"description": "Neplatné parametry stránkování."},
+    },
+    status_code=200,
+)
 async def get_open_games(
-    limit: Annotated[int, Query(ge=1, le=100, description="Pocet her na stranku")] = 20,
-    offset: Annotated[int, Query(ge=0, description="Posun od zacatku")] = 0,
+    limit: Annotated[
+        int,
+        Query(
+            ge=1,
+            le=100,
+            description="Maximální počet her na stránce (1–100).",
+        ),
+    ] = 20,
+    offset: Annotated[
+        int,
+        Query(
+            ge=0,
+            description="Počet záznamů přeskočených od začátku seznamu.",
+        ),
+    ] = 0,
     service: GameService = Depends(get_game_service),
 ):
-    return await service.get_open_games(limit=limit, offset=offset)
-@router.get("/{game_id}",
-            response_model=GameResponse,
-            summary="Ziskani informaci o hre",
-            description="""
-            Ziskani detailnich informaci o konkretni hre podle jejiho UUID.
-            
-            Endpoint vraci informace o hre definovane strukturou GameResponse.
-            
-            Parametry:
-            - game_id – UUID identifikator pozadovane hry.
-            
-            Endpoint nevyzaduje autentizaci.
-            
-            Pokud hra s uvedenym UUID neexistuje, je vracena chyba 404 Not Found.
-            """,
-            responses={404: {"description": "Hra nenalezena"}},
-            status_code=200,)
-async def get_game(game_id: uuid.UUID,
-                    service: GameService = Depends(get_game_service)):
+    return await service.get_open_games(
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/{game_id}",
+    response_model=GameResponse,
+    summary="Získání detailu hry",
+    description="""
+    Vrátí detailní informace o konkrétní hře podle jejího UUID.
+
+    **Parametry:**
+    - `game_id` – jednoznačný UUID identifikátor požadované hry.
+
+    **Vrácené informace:**
+    - Identifikátor hry.
+    - Identifikátory obou hráčů.
+    - Identifikátor vítěze.
+    - Aktuální pozice šachové partie ve formátu FEN.
+    - Záznam provedených tahů ve formátu PGN.
+    - Aktuální stav hry a její výsledek.
+    - Informace o nabídce remízy.
+    - ELO hodnocení hráčů a jeho změny.
+    - Časová kontrola a zbývající čas hráčů.
+    - Časové údaje o vytvoření, zahájení a ukončení hry.
+
+    Endpoint je veřejně dostupný a nevyžaduje autentizaci.
+
+    **Možné chyby:**
+    - 404 Not Found – hra s uvedeným UUID nebyla nalezena.
+    """,
+    responses={
+        404: {"description": "Hra nebyla nalezena."},
+    },
+    status_code=200,
+)
+async def get_game(
+    game_id: uuid.UUID,
+    service: GameService = Depends(get_game_service),
+):
     game = await service.get_game_by_id(game_id)
     return game
 
-@router.patch("/{game_id}/join",
-              summary="Pridani uzivatele do hry",
-              description="""
-              Pripojeni aktualne prihlaseneho uzivatele do existujici herni mistnosti.
 
-              Endpoint prida uzivatele mezi ucastniky vybrane hry.
+@router.patch(
+    "/{game_id}/join",
+    summary="Připojení uživatele do hry",
+    description="""
+    Připojí aktuálně přihlášeného uživatele do existující veřejné hry.
 
-              Podminky:
-              - Uzivatel musi byt prihlasen.
-              - Hra musi existovat.
-              - Uzivatel nesmi byt jiz ucastnikem teto hry.
-              - Hra musi byt ve stavu, ktery umoznuje pripojeni dalsich hracu.
+    **Průběh připojení:**
+    - Vyhledá hru podle jejího UUID.
+    - Ověří, zda hra existuje.
+    - Zkontroluje, zda uživatel již není účastníkem hry.
+    - Ověří, zda je hra stále ve stavu `waiting`.
+    - Přiřadí uživatele k volné hráčské pozici.
+    - Uloží změny do databáze.
 
-              Mozne chyby:
-              - 404 Not Found – hra nebyla nalezena.
-              - 409 Conflict – uzivatel je jiz ucastnikem hry.
-              - 405 Method Not Allowed – hra jiz byla zahajena nebo ukoncena.
+    **Podmínky připojení:**
+    - Uživatel musí být přihlášen.
+    - Hra musí existovat.
+    - Uživatel nesmí být již účastníkem hry.
+    - Hra musí být ve stavu `waiting`.
 
-              Po uspesnem pripojeni endpoint vraci potvrzeni o provedeni operace.
-              """,
-              responses={404: {"description": "Hra nenalezena"},
-                          409: {"description": "Uzivatel uz je ve hre"},
-                         405: {"description": "Hra uz se zacala nebo skoncila"}},
-              status_code=200,)
-async def join_game(game_id: uuid.UUID, current_user = Depends(get_current_user),
-                    service: GameService = Depends(get_game_service)):
+    Barva figur uživatele je určena podle dostupné hráčské pozice.
+
+    **Možné chyby:**
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 404 Not Found – hra nebyla nalezena.
+    - 405 Method Not Allowed – hra již byla zahájena nebo ukončena.
+    - 409 Conflict – uživatel je již účastníkem hry.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        404: {"description": "Hra nebyla nalezena."},
+        405: {"description": "Hra již byla zahájena nebo ukončena."},
+        409: {"description": "Uživatel je již účastníkem hry."},
+    },
+    status_code=200,
+)
+async def join_game(
+    game_id: uuid.UUID,
+    current_user=Depends(get_current_user),
+    service: GameService = Depends(get_game_service),
+):
     await service.join_game(game_id, current_user)
     return {"Success": True}
 
-@router.patch("/invite/accept/{invite_id}", response_model=GameResponse,)
-async def accept_invite(invite_id: uuid.UUID,
-                        current_user = Depends(get_current_user),
-                        service: GameService = Depends(get_game_service)):
+
+@router.patch(
+    "/invite/accept/{invite_id}",
+    response_model=GameResponse,
+    summary="Přijetí pozvánky do hry",
+    description="""
+    Přijme pozvánku do soukromé hry a připojí aktuálně přihlášeného
+    uživatele do příslušné herní místnosti.
+
+    **Průběh přijetí pozvánky:**
+    - Vyhledá pozvánku v Redis podle jejího UUID.
+    - Ověří, zda je pozvánka určena aktuálně přihlášenému uživateli.
+    - Vyhledá odpovídající herní místnost.
+    - Ověří, zda je hra stále ve stavu `waiting`.
+    - Připojí uživatele na volnou hráčskou pozici.
+    - Uloží změny do databáze.
+    - Odstraní přijatou pozvánku z Redis.
+
+    Pozvánka je uložena v Redis s platností 200 sekund.
+
+    **Možné chyby:**
+    - 403 Forbidden – pozvánka není určena aktuálnímu uživateli.
+    - 404 Not Found – pozvánka nebo odpovídající hra nebyla nalezena.
+    - 405 Method Not Allowed – hra již byla zahájena nebo ukončena.
+    """,
+    responses={
+        403: {"description": "Pozvánka není určena aktuálnímu uživateli."},
+        404: {"description": "Pozvánka nebo hra nebyla nalezena."},
+        405: {"description": "Hra již byla zahájena nebo ukončena."},
+    },
+    status_code=200,
+)
+async def accept_invite(
+    invite_id: uuid.UUID,
+    current_user=Depends(get_current_user),
+    service: GameService = Depends(get_game_service),
+):
     game = await service.accept_invite(current_user, invite_id)
     return game
 
-@router.delete("/invite/decline/{invite_id}")
-async def decline_invite(invite_id: uuid.UUID,
-                         current_user = Depends(get_current_user),
-                         service: GameService = Depends(get_game_service)):
-    # dodelam pozdeji
+
+@router.delete(
+    "/invite/decline/{invite_id}",
+    summary="Odmítnutí pozvánky do hry",
+    description="""
+    Endpoint je určen k odmítnutí pozvánky do soukromé hry.
+
+    Aktuální implementace zatím není dokončena.
+
+    Po dokončení by měl endpoint:
+    - Ověřit existenci pozvánky.
+    - Ověřit, zda je pozvánka určena aktuálně přihlášenému uživateli.
+    - Odstranit nebo označit pozvánku jako odmítnutou.
+    - Vrátit potvrzení o provedení operace.
+
+    **Poznámka:** V současné implementaci endpoint neprovádí
+    žádnou operaci a vrací hodnotu `None`.
+    """,
+    status_code=200,
+)
+async def decline_invite(
+    invite_id: uuid.UUID,
+    current_user=Depends(get_current_user),
+    service: GameService = Depends(get_game_service),
+):
+    # Implementace bude doplněna později.
     pass
 
-@router.post("/{game_id}/resign",
-             summary="Vzdani se ze hry",
-             description="""
-             Vzdani se aktualne prihlaseneho uzivatele v konkretni hre.
+@router.post(
+    "/{game_id}/resign",
+    summary="Vzdání se v rozehrané hře",
+    description="""
+    Umožní aktuálně přihlášenému hráči vzdát se rozehrané partie.
 
-             Endpoint umoznuje ucastnikovi hry dobrovolne ukoncit svou ucast vzdanim se.
+    **Průběh operace:**
+    - Ověří existenci herní místnosti.
+    - Ověří, zda jsou v partii přítomni oba hráči.
+    - Zkontroluje, zda je aktuálně přihlášený uživatel účastníkem hry.
+    - Ověří, zda je hra ve stavu `playing`.
+    - Nastaví vítěze na soupeře hráče, který se vzdal.
+    - Aktualizuje herní statistiky obou hráčů.
+    - Uloží změny do databáze.
 
-             Podminky:
-             - Uzivatel musi byt prihlasen.
-             - Hra musi existovat.
-             - Uzivatel musi byt ucastnikem dane hry.
-             - Hra musi byt ve stavu, ve kterem je mozne se vzdat.
+    **Podmínky:**
+    - Uživatel musí být přihlášen.
+    - Uživatel musí být účastníkem dané hry.
+    - Hra musí obsahovat oba hráče.
+    - Hra musí být právě rozehraná.
 
-             Mozne chyby:
-             - 403 Forbidden – uzivatel neni ucastnikem hry.
-             - 404 Not Found – hra nebyla nalezena.
-             - 405 Method Not Allowed – hra neni zahajena nebo jiz byla ukoncena.
+    Po úspěšném provedení je hra ukončena vítězstvím soupeře
+    na základě vzdání se.
 
-             Po uspesnem provedeni je vzdani se zaznamenano v hernim stavu.
-             """,
-             responses={
-                 404: {"description": "Hra nenalezena"},
-                 405: {"description": "Hra neni zacata nebo uz je dokoncena"},
-                 403: {"description": "Uzivatel neni clen hry"}
-             },
-             status_code=200,)
-async def resign_game(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    service: GameService = Depends(get_game_service)):
+    **Možné chyby:**
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 403 Forbidden – uživatel není účastníkem hry.
+    - 404 Not Found – hra nebo některý z hráčů nebyl nalezen.
+    - 405 Method Not Allowed – hra není rozehraná nebo již byla ukončena.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        403: {"description": "Uživatel není účastníkem hry."},
+        404: {"description": "Hra nebo některý z hráčů nebyl nalezen."},
+        405: {"description": "Hra není rozehraná nebo již byla ukončena."},
+    },
+    status_code=200,
+)
+async def resign_game(
+    game: Game = Depends(get_user_game),
+    current_user=Depends(get_current_user),
+    service: GameService = Depends(get_game_service),
+):
     await service.resign_game(game, current_user)
     return {"Success": True}
 
-@router.patch("/{game_id}/draw_offer",
-              summary="nabidka remizy",
-              description="""
-              Odeslani nabidky remizy druhemu ucastnikovi hry.
 
-              Endpoint umoznuje aktualne prihlasenemu hraci navrhnout ukonceni hry remizou.
+@router.patch(
+    "/{game_id}/draw_offer",
+    summary="Odeslání nabídky remízy",
+    description="""
+    Umožní aktuálně přihlášenému hráči nabídnout soupeři ukončení
+    rozehrané partie remízou.
 
-              Podminky:
-              - Uzivatel musi byt prihlasen a musi byt ucastnikem hry.
-              - Hra musi byt zahajena a nesmi byt ukoncena.
-              - Uzivatel nesmi mit jiz odeslanou aktivni nabidku remizy.
+    **Průběh operace:**
+    - Ověří existenci hry a účast uživatele v ní prostřednictvím
+      závislosti `get_user_game`.
+    - Zkontroluje, zda je hra ve stavu `playing`.
+    - Ověří, zda již v partii existuje aktivní nabídka remízy.
+    - Pokud uživatel již vlastní nabídku odeslal, vrátí chybu.
+    - Pokud nabídku odeslal soupeř, aktuální nabídka je přijata
+      a hra je ukončena remízou.
+    - Pokud žádná nabídka neexistuje, vytvoří novou nabídku remízy.
+    - Uloží změny do databáze.
 
-              Po odeslani nabidky muze druhy hrac nabidku prijmout nebo odmitnout.
+    **Podmínky:**
+    - Uživatel musí být přihlášen.
+    - Uživatel musí být účastníkem hry.
+    - Hra musí být ve stavu `playing`.
+    - Uživatel nesmí mít již vlastní aktivní nabídku remízy.
 
-              Mozne chyby:
-              - 403 Forbidden – uzivatel neni ucastnikem hry.
-              - 404 Not Found – hra nebyla nalezena.
-              - 405 Method Not Allowed – hra neni zahajena nebo jiz byla ukoncena.
-              - 409 Conflict – uzivatel jiz odeslal nabidku remizy.
-              """,
-              responses={404: {"description": "Hra nenalezena"},
-                         409: {"description": "Uzivatel uz odesilal nabidku"},
-                         405: {"description": "Hra neni zacata nebo uz je dokoncena"},
-                         403: {"description": "Uzivatel neni clen hry"}},
-              status_code=200,)
-async def draw_game(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    service: GameService = Depends(get_game_service)):
+    **Možné chyby:**
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 403 Forbidden – uživatel není účastníkem hry.
+    - 404 Not Found – hra nebyla nalezena.
+    - 405 Method Not Allowed – hra není rozehraná nebo již byla ukončena.
+    - 409 Conflict – uživatel již odeslal vlastní nabídku remízy.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        403: {"description": "Uživatel není účastníkem hry."},
+        404: {"description": "Hra nebyla nalezena."},
+        405: {"description": "Hra není rozehraná nebo již byla ukončena."},
+        409: {"description": "Uživatel již odeslal vlastní nabídku remízy."},
+    },
+    status_code=200,
+)
+async def draw_game(
+    game: Game = Depends(get_user_game),
+    current_user=Depends(get_current_user),
+    service: GameService = Depends(get_game_service),
+):
     await service.draw_offer(game, current_user)
     return {"Success": True}
 
-@router.post("/{game_id}/draw_accept",
-             summary="potvrzeni nabidky remizy",
-             description="""
-             Prijeti nabidky remizy od druheho ucastnika hry.
 
-             Endpoint umoznuje potvrdit existujici nabidku remizy a ukoncit hru nerozhodnym vysledkem.
+@router.post(
+    "/{game_id}/draw_accept",
+    summary="Přijetí nabídky remízy",
+    description="""
+    Přijme aktivní nabídku remízy od soupeře a ukončí rozehranou
+    partii nerozhodným výsledkem.
 
-             Podminky:
-             - Uzivatel musi byt prihlasen a musi byt ucastnikem hry.
-             - Hra musi byt ve stavu, ktery umoznuje prijeti remizy.
-             - V dane hre musi existovat aktivni nabidka remizy.
-             - Uzivatel musi byt opravnen nabidku prijmout.
+    **Průběh operace:**
+    - Ověří existenci hry a účast uživatele v ní prostřednictvím
+      závislosti `get_user_game`.
+    - Zkontroluje, zda je hra ve stavu `playing`.
+    - Ověří existenci aktivní nabídky remízy.
+    - Zkontroluje, zda nabídku odeslal soupeř, nikoliv aktuální uživatel.
+    - Aktualizuje statistiky obou hráčů.
+    - Nastaví výsledek hry na remízu.
+    - Uloží změny do databáze.
 
-             Po uspesnem prijeti nabidky je hra ukoncena remizou.
+    **Podmínky:**
+    - Uživatel musí být přihlášen.
+    - Uživatel musí být účastníkem hry.
+    - Hra musí být rozehraná.
+    - V partii musí existovat aktivní nabídka remízy.
+    - Uživatel nesmí přijímat vlastní nabídku.
 
-             Mozne chyby:
-             - 403 Forbidden – uzivatel neni opravnen prijmout nabidku.
-             - 404 Not Found – hra nebyla nalezena.
-             - 405 Method Not Allowed – hra neni zahajena, jiz byla ukoncena nebo nebyla nabidnuta remiza.
-             - 409 Conflict – uzivatel jiz odeslal nabidku remizy.
-             """,
-             responses={404: {"description": "Hra nenalezena"},
-                         405: {"description": "Hra neni zacata nebo uz je dokoncena | Remiza nebyla nabidnuta"},
-                         403: {"description": "Uzivatel neni clen hry | Uzivatel nemuze potvrdit nabidku"},
-                        409: {"description": "Uzivatel uz odesilal nabidku"}},
-             status_code=200,)
-async def draw_accept(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    service: GameService = Depends(get_game_service)):
+    Po úspěšném přijetí nabídky je hra ukončena remízou.
+    Oběma hráčům se zvýší počet remíz a ELO hodnocení se nezmění.
+
+    **Možné chyby:**
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 403 Forbidden – uživatel není účastníkem hry nebo se pokouší
+      přijmout vlastní nabídku.
+    - 404 Not Found – hra nebo některý z hráčů nebyl nalezen.
+    - 405 Method Not Allowed – hra není rozehraná nebo nebyla odeslána
+      žádná nabídka remízy.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        403: {"description": "Uživatel není oprávněn přijmout nabídku remízy."},
+        404: {"description": "Hra nebo některý z hráčů nebyl nalezen."},
+        405: {"description": "Hra není rozehraná nebo neexistuje aktivní nabídka remízy."},
+    },
+    status_code=200,
+)
+async def draw_accept(
+    game: Game = Depends(get_user_game),
+    current_user=Depends(get_current_user),
+    service: GameService = Depends(get_game_service),
+):
     await service.draw_game(game, current_user)
     return {"Success": True}
 
-@router.post("/{game_id}/draw_decline",
-             summary="odmienka nabidky remizy",
-             description="""
-             Odmitnuti nabidky remizy od druheho ucastnika hry.
 
-             Endpoint umoznuje aktualne prihlasenemu hraci odmitnout aktivni nabidku remizy.
+@router.post(
+    "/{game_id}/draw_decline",
+    summary="Odmítnutí nabídky remízy",
+    description="""
+    Odmítne aktivní nabídku remízy od soupeře a umožní pokračování
+    rozehrané partie.
 
-             Podminky:
-             - Uzivatel musi byt prihlasen a musi byt ucastnikem hry.
-             - Hra musi byt zahajena a nesmi byt ukoncena.
-             - V dane hre musi existovat aktivni nabidka remizy.
-             - Uzivatel muze odmitnout pouze nabidku, kterou sam neodeslal.
+    **Průběh operace:**
+    - Ověří existenci hry a účast uživatele v ní prostřednictvím
+      závislosti `get_user_game`.
+    - Zkontroluje, zda je hra ve stavu `playing`.
+    - Ověří existenci aktivní nabídky remízy.
+    - Zkontroluje, zda nabídku odeslal soupeř.
+    - Odstraní aktivní nabídku remízy.
+    - Uloží změny do databáze.
 
-             Po odmitnuti nabidky hra pokracuje bez zmeny vysledku.
+    **Podmínky:**
+    - Uživatel musí být přihlášen.
+    - Uživatel musí být účastníkem hry.
+    - Hra musí být rozehraná.
+    - V partii musí existovat aktivní nabídka remízy.
+    - Uživatel může odmítnout pouze nabídku soupeře.
 
-             Mozne chyby:
-             - 403 Forbidden – uzivatel neni opravnen odmitnout vlastni nabidku.
-             - 404 Not Found – hra nebyla nalezena.
-             - 405 Method Not Allowed – hra neni zahajena, jiz byla ukoncena nebo nebyla nabidnuta remiza.
-             """,
-             responses={404: {"description": "Hra nenalezena"},
-                         405: {"description": "Hra neni zacata nebo uz je dokoncena | Remiza nebyla nabidnuta"},
-                         403: {"description": "Uzivatel neni clen hry | Uzivatel nemuze odmitnout svou nabidku"},},
-             status_code=200,)
-async def draw_decline(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    service: GameService = Depends(get_game_service)):
+    Po odmítnutí nabídky hra pokračuje bez změny výsledku.
+
+    **Možné chyby:**
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 403 Forbidden – uživatel není oprávněn odmítnout vlastní nabídku.
+    - 404 Not Found – hra nebyla nalezena.
+    - 405 Method Not Allowed – hra není rozehraná nebo neexistuje
+      aktivní nabídka remízy.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        403: {"description": "Uživatel nemůže odmítnout vlastní nabídku remízy."},
+        404: {"description": "Hra nebyla nalezena."},
+        405: {"description": "Hra není rozehraná nebo nebyla nabídnuta remíza."},
+    },
+    status_code=200,
+)
+async def draw_decline(
+    game: Game = Depends(get_user_game),
+    current_user=Depends(get_current_user),
+    service: GameService = Depends(get_game_service),
+):
     await service.draw_decline(game, current_user)
     return {"Success": True}
 
-@router.patch("/{game_id}/draw_cancel",
-              summary="zruzeni nabidky remizy",
-              description="""
-              Zruseni vlastni aktivni nabidky remizy.
 
-              Endpoint umoznuje hraci odvolat nabidku remizy, kterou predtim odeslal druhemu ucastnikovi hry.
+@router.patch(
+    "/{game_id}/draw_cancel",
+    summary="Zrušení vlastní nabídky remízy",
+    description="""
+    Umožní aktuálně přihlášenému hráči zrušit vlastní aktivní nabídku remízy.
 
-              Podminky:
-              - Uzivatel musi byt prihlasen a musi byt ucastnikem hry.
-              - Hra musi byt zahajena a nesmi byt ukoncena.
-              - V dane hre musi existovat aktivni nabidka remizy.
-              - Uzivatel muze zrusit pouze vlastni nabidku.
+    **Průběh operace:**
+    - Ověří existenci hry a účast uživatele v ní prostřednictvím
+      závislosti `get_user_game`.
+    - Zkontroluje, zda je hra ve stavu `playing`.
+    - Ověří existenci aktivní nabídky remízy.
+    - Zkontroluje, zda nabídku odeslal aktuální uživatel.
+    - Odstraní aktivní nabídku remízy.
+    - Uloží změny do databáze.
 
-              Po uspesnem zruseni nabidka prestava byt aktivni a hra muze pokracovat.
+    **Podmínky:**
+    - Uživatel musí být přihlášen.
+    - Uživatel musí být účastníkem hry.
+    - Hra musí být rozehraná.
+    - V partii musí existovat aktivní nabídka remízy.
+    - Uživatel může zrušit pouze vlastní nabídku.
 
-              Mozne chyby:
-              - 403 Forbidden – uzivatel neni opravnen zrusit nabidku.
-              - 404 Not Found – hra nebyla nalezena.
-              - 405 Method Not Allowed – hra neni zahajena, jiz byla ukoncena nebo nebyla nabidnuta remiza.
-              """,
-              status_code=200,
-              responses={404: {"description": "Hra nenalezena"},
-                         405: {"description": "Hra neni zacata nebo uz je dokoncena | Remiza nebyla nabidnuta"},
-                         403: {"description": "Uzivatel neni clen hry | Uzivatel nemuze zrusit cizi nabidku"},})
-async def draw_cancel(game: Game = Depends(get_user_game), current_user = Depends(get_current_user),
-                    service: GameService = Depends(get_game_service)):
+    Po úspěšném zrušení nabídka přestává být aktivní
+    a hra může pokračovat.
+
+    **Možné chyby:**
+    - 401 Unauthorized – uživatel není přihlášen.
+    - 403 Forbidden – uživatel se pokouší zrušit nabídku soupeře.
+    - 404 Not Found – hra nebyla nalezena.
+    - 405 Method Not Allowed – hra není rozehraná nebo neexistuje
+      aktivní nabídka remízy.
+    """,
+    responses={
+        401: {"description": "Uživatel není přihlášen."},
+        403: {"description": "Uživatel nemůže zrušit nabídku soupeře."},
+        404: {"description": "Hra nebyla nalezena."},
+        405: {"description": "Hra není rozehraná nebo nebyla nabídnuta remíza."},
+    },
+    status_code=200,
+)
+async def draw_cancel(
+    game: Game = Depends(get_user_game),
+    current_user=Depends(get_current_user),
+    service: GameService = Depends(get_game_service),
+):
     await service.draw_cancel(game, current_user)
     return {"Success": True}
 
