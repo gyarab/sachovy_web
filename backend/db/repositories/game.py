@@ -1,9 +1,11 @@
 import uuid
+from datetime import datetime
 
 from sqlalchemy import select, or_, desc, func, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from backend.core.utils import update_score
 from backend.db.models import Game, User
 from backend.db.repositories.user import UserRepository
 
@@ -101,7 +103,8 @@ class GameRepository:
     async def draw_game(self, game: Game):
         game.status = "finished"
         game.termination = "draw"
-        game.finished_at = func.now()
+        game.score = update_score(game.score, None)
+        game.finished_at = datetime.utcnow()
         await self.session.flush()
         return game
 
@@ -110,11 +113,13 @@ class GameRepository:
         await self.session.flush()
         return game
 
-    async def resign_game(self, game: Game, loser: User, winner: User):
+    async def resign_game(self, game: Game, loser: User, winner: User) -> Game:
         game.status = "finished"
         game.termination = "resign"
-        game.finished_at = func.now()
+        game.finished_at = datetime.utcnow()
         game.winner_id = winner.id
+        game.score = update_score(game.score, white_won=(winner.id == game.white_player_id))
+
         await self.session.flush()
         return game
 
