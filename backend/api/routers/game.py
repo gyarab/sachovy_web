@@ -90,7 +90,7 @@ async def join_game(
 
 
 @router.patch(
-    "/invite/accept/{invite_id}",
+    "/invite/{invite_id}/accept",
     response_model=GameResponse,
     **GameDocumentation.accept_invite
 )
@@ -104,7 +104,7 @@ async def accept_invite(
 
 
 @router.delete(
-    "/invite/decline/{invite_id}",
+    "/invite/{invite_id}/decline",
     **GameDocumentation.decline_invite
 )
 async def decline_invite(

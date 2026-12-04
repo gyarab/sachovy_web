@@ -52,7 +52,7 @@ async def request_friend(
 
 
 @router.patch(
-    "/accept/{friend_id}",
+    "/{friend_id}/accept",
     **FriendsDocumentation.accept_request
 )
 async def accept_request(
@@ -65,7 +65,7 @@ async def accept_request(
 
 
 @router.delete(
-    "/delete/{friend_id}",
+    "/{friend_id}/delete",
     **FriendsDocumentation.remove_friend
 )
 async def remove_friend(
@@ -78,7 +78,7 @@ async def remove_friend(
 
 
 @router.delete(
-    "/decline/{friend_id}",
+    "/{friend_id}/decline",
     **FriendsDocumentation.decline_request
 )
 async def decline_request(
@@ -91,7 +91,7 @@ async def decline_request(
 
 
 @router.patch(
-    "/block/{friend_id}",
+    "/{friend_id}/block",
     **FriendsDocumentation.block_user
 )
 async def block_user(
@@ -104,7 +104,7 @@ async def block_user(
 
 
 @router.delete(
-    "/unblock/{friend_id}",
+    "/{friend_id}/unblock",
     **FriendsDocumentation.unblock_user
 )
 async def unblock_user(
