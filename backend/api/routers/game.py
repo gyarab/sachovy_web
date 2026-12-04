@@ -179,6 +179,27 @@ async def draw_cancel(
     await service.draw_cancel(game, current_user)
     return {"Success": True}
 
+@router.get("/rematch/{game_id}/invite", **GameDocumentation.rematch_invite)
+async def rematch_invite(primary_game: Game = Depends(get_user_game),
+                        current_user=Depends(get_current_user),
+                        service: GameService = Depends(get_game_service)):
+    await service.rematch_invite(primary_game, current_user)
+    return {"Success": True}
+
+@router.post("/rematch/{game_id}/accept", response_model=GameResponse, **GameDocumentation.rematch_accept)
+async def rematch_accept(primary_game: Game = Depends(get_user_game),
+                        current_user=Depends(get_current_user),
+                         service: GameService = Depends(get_game_service)
+):
+    game = await service.rematch_accept(primary_game, current_user)
+    return game
+
+@router.delete("/rematch/{game_id}/decline", **GameDocumentation.rematch_decline)
+async def rematch_decline(primary_game: Game = Depends(get_user_game),
+                          current_user=Depends(get_current_user),
+                          service: GameService = Depends(get_game_service)):
+    await service.rematch_decline(primary_game, current_user)
+    return {"Success": True}
 @router.post("/{game_id}/move",
              summary="Prazdny endpoint pro tahy",
              description="""

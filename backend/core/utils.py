@@ -25,3 +25,9 @@ async def cleanup_stale_games():
             break
         except Exception as e:
             print(f"Error cleaning up stale games: {e}")
+
+def swap_score(score: str | None):
+    if not score or "-" not in score:
+        return "0-0"
+    white_pts, black_pts = score.split("-")
+    return f"{black_pts}-{white_pts}"

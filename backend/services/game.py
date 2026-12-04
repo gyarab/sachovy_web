@@ -1,12 +1,15 @@
 import json
 import random
 import uuid
+from datetime import datetime, timedelta
+
 from fastapi import HTTPException
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.status import HTTP_409_CONFLICT, HTTP_404_NOT_FOUND, HTTP_403_FORBIDDEN, HTTP_405_METHOD_NOT_ALLOWED, \
     HTTP_400_BAD_REQUEST
 
+from backend.core.utils import swap_score
 from backend.db.models import Game
 from backend.db.repositories.friends import FriendsRepository
 from backend.db.repositories.game import GameRepository
@@ -264,3 +267,143 @@ class GameService:
         await self.repo.commit()
 
 
+    async def rematch_invite(self, game: Game, user_id: uuid.UUID):
+        if game.status != "finished":
+            raise HTTPException(
+                status_code=HTTP_405_METHOD_NOT_ALLOWED,
+                detail="Game is not finished",
+            )
+
+        if str(user_id) not in (str(game.white_player_id), str(game.black_player_id)):
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN,
+                detail="You are not a player in this game",
+            )
+
+        if game.finished_at is None or datetime.utcnow() - game.finished_at > timedelta(seconds=60):
+            raise HTTPException(
+                status_code=HTTP_400_BAD_REQUEST,
+                detail="Rematch window (60s) has expired",
+            )
+
+        if await storage.get(f"rematch_closed:{game.id}") is not None:
+            raise HTTPException(
+                status_code=HTTP_400_BAD_REQUEST,
+                detail="Rematch is no longer available for this game",
+            )
+
+        redis_key = f"rematch_invite:{game.id}"
+        if await storage.get(redis_key) is not None:
+            raise HTTPException(
+                status_code=HTTP_409_CONFLICT,
+                detail="Rematch offer is already pending",
+            )
+
+        opponent_id = (
+            game.black_player_id
+            if user_id == game.white_player_id
+            else game.white_player_id
+        )
+
+        data = {
+            "old_game_id": str(game.id),
+            "requester_id": str(user_id),
+            "opponent_id": str(opponent_id),
+        }
+
+        seconds_passed = int((datetime.utcnow() - game.finished_at).total_seconds())
+        ttl = max(10, 60 - seconds_passed)
+
+        await storage.set(redis_key, json.dumps(data), ex=ttl)
+
+        # await notification_manager.send_to_user(opponent_id, {"type": "rematch_offered", "payload": data})
+
+    async def rematch_accept(self, game: Game, user_id: uuid.UUID):
+        if str(user_id) not in (str(game.white_player_id), str(game.black_player_id)):
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN,
+                detail="You are not a player in this game",
+            )
+
+        if game.status != "finished":
+            raise HTTPException(
+                status_code=HTTP_405_METHOD_NOT_ALLOWED,
+                detail="Game is not finished",
+            )
+        invite = await storage.get(f"rematch_invite:{game.id}")
+
+        if invite is None:
+            raise HTTPException(
+                status_code=HTTP_404_NOT_FOUND,
+                detail="Rematch invite not found",
+            )
+
+        invite = json.loads(invite)
+
+        if invite["requester_id"] == str(user_id):
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN,
+                detail="You cannot accept your own rematch invite",
+            )
+
+        swapped_score = swap_score(game.score)
+        base_seconds = int(game.time_control.split("+")[0])
+        initial_time_ms = base_seconds * 1000
+        new_game = Game(white_player_id=game.black_player_id,
+                        black_player_id=game.white_player_id,
+                        status="playing",
+                        score=swapped_score,
+                        is_rated=game.is_rated,
+                        white_elo=game.black_player.elo,
+                        black_elo=game.white_player.elo,
+                        time_control=game.time_control,
+                        white_time_left_ms=initial_time_ms,
+                        black_time_left_ms=initial_time_ms,
+                        started_at=datetime.utcnow(),
+                        is_privated=True
+                        )
+        await self.repo.create_game(new_game)
+        await self.repo.commit()
+
+        # await notification_manager.send_to_user(
+        #     uuid.UUID(invite["requester_id"]),
+        #     {"type": "rematch_accepted", "new_game_id": str(new_game.id)},
+        # )
+
+        await storage.delete(f"rematch_invite:{game.id}")
+        await storage.set(f"rematch_closed:{game.id}", "1", ex=60)
+        return await self.repo.get_game_by_id(new_game.id)
+
+    async def rematch_decline(self, game: Game, user_id: uuid.UUID):
+        if str(user_id) not in (str(game.white_player_id), str(game.black_player_id)):
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN,
+                detail="You are not a player in this game",
+            )
+
+        if game.status != "finished":
+            raise HTTPException(
+                status_code=HTTP_405_METHOD_NOT_ALLOWED,
+                detail="Game is not finished",
+            )
+        invite = await storage.get(f"rematch_invite:{game.id}")
+        if invite is None:
+            raise HTTPException(
+                status_code=HTTP_404_NOT_FOUND,
+                detail="Rematch invite not found",
+            )
+        invite = json.loads(invite)
+
+        if invite["requester_id"] == str(user_id):
+            raise HTTPException(
+                status_code=HTTP_403_FORBIDDEN,
+                detail="You cannot decline your own rematch invite",
+            )
+
+        await storage.delete(f"rematch_invite:{game.id}")
+        await storage.set(f"rematch_closed:{game.id}", "1", ex=60)
+
+        # await notification_manager.send_to_user(
+        #     uuid.UUID(invite["requester_id"]),
+        #     {"type": "rematch_declined", "game_id": str(game.id)},
+        # )

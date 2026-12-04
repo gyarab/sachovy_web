@@ -421,3 +421,134 @@ class GameDocumentation:
         },
     }
 
+    rematch_invite = {
+        "summary": "Odeslání pozvánky k odvetné hře",
+        "description": """
+        Odešle soupeři pozvánku k odehrání nové partie po dokončení
+        předchozí hry.
+
+        **Průběh operace:**
+        - Ověří, zda je původní hra ve stavu `finished`.
+        - Zkontroluje, zda je aktuálně přihlášený uživatel účastníkem hry.
+        - Ověří, zda od ukončení hry neuplynulo více než 60 sekund.
+        - Zkontroluje, zda již není odvetná hra uzavřena.
+        - Ověří, zda již neexistuje aktivní pozvánka k odvetě.
+        - Určí soupeře, kterému bude pozvánka odeslána.
+        - Vytvoří pozvánku obsahující identifikátory původní hry,
+          odesílatele a příjemce.
+        - Uloží pozvánku do Redis s omezenou dobou platnosti.
+
+        **Parametry:**
+        - `game_id` – UUID identifikátor dokončené hry.
+
+        **Podmínky:**
+        - Uživatel musí být přihlášen.
+        - Uživatel musí být účastníkem původní hry.
+        - Původní hra musí být ve stavu `finished`.
+        - Od ukončení hry nesmí uplynout více než 60 sekund.
+        - Pro původní hru nesmí být odvetná hra již uzavřena.
+        - Nesmí existovat jiná aktivní pozvánka k odvetě.
+
+        Pozvánka je uložena v Redis a její platnost odpovídá
+        zbývající části 60sekundového časového limitu.
+
+        **Možné chyby:**
+        - **400 Bad Request** – vypršel časový limit pro odvetu
+          nebo již není odvetná hra dostupná.
+        - **403 Forbidden** – uživatel není účastníkem hry.
+        - **405 Method Not Allowed** – původní hra není dokončena.
+        - **409 Conflict** – pozvánka k odvetě již existuje.
+        """,
+        "responses": {
+            400: {"description": "Vypršel časový limit nebo odvetná hra již není dostupná."},
+            403: {"description": "Uživatel není účastníkem hry."},
+            405: {"description": "Původní hra není dokončena."},
+            409: {"description": "Pozvánka k odvetě již existuje."},
+        },
+    }
+
+    rematch_accept = {
+        "summary": "Přijetí pozvánky k odvetné hře",
+        "description": """
+        Přijme aktivní pozvánku k odvetné hře a vytvoří novou herní
+        místnost mezi původními účastníky.
+
+        **Průběh operace:**
+        - Ověří, zda je aktuálně přihlášený uživatel účastníkem původní hry.
+        - Zkontroluje, zda je původní hra ve stavu `finished`.
+        - Vyhledá pozvánku k odvetě v Redis.
+        - Ověří, zda pozvánku neodeslal aktuální uživatel.
+        - Prohodí hráčské pozice oproti původní hře.
+        - Připraví novou hru se stejnou časovou kontrolou a nastavením hodnocení.
+        - Obnoví počáteční čas obou hráčů.
+        - Nastaví novou hru do stavu `playing`.
+        - Vytvoří novou herní místnost a uloží ji do databáze.
+        - Odstraní původní pozvánku z Redis.
+        - Označí možnost odvety jako uzavřenou.
+
+        **Parametry:**
+        - `game_id` – UUID identifikátor původní dokončené hry.
+
+        **Podmínky:**
+        - Uživatel musí být přihlášen.
+        - Uživatel musí být účastníkem původní hry.
+        - Původní hra musí být ve stavu `finished`.
+        - Pro původní hru musí existovat aktivní pozvánka k odvetě.
+        - Uživatel nesmí přijmout vlastní pozvánku.
+
+        Nová hra zachovává původní časovou kontrolu a nastavení
+        hodnocené partie. Barvy hráčů jsou oproti původní hře prohozeny.
+
+        **Možné chyby:**
+        - **403 Forbidden** – uživatel není účastníkem hry nebo se pokouší
+          přijmout vlastní pozvánku.
+        - **404 Not Found** – pozvánka k odvetě nebyla nalezena.
+        - **405 Method Not Allowed** – původní hra není dokončena.
+        """,
+        "responses": {
+            403: {"description": "Uživatel není oprávněn přijmout tuto pozvánku."},
+            404: {"description": "Pozvánka k odvetě nebyla nalezena."},
+            405: {"description": "Původní hra není dokončena."},
+        },
+    }
+
+    rematch_decline = {
+        "summary": "Odmítnutí pozvánky k odvetné hře",
+        "description": """
+        Odmítne aktivní pozvánku k odvetné hře od soupeře.
+
+        **Průběh operace:**
+        - Ověří, zda je aktuálně přihlášený uživatel účastníkem původní hry.
+        - Zkontroluje, zda je původní hra ve stavu `finished`.
+        - Vyhledá pozvánku k odvetě v Redis.
+        - Ověří, zda pozvánku neodeslal aktuální uživatel.
+        - Odstraní pozvánku k odvetě z Redis.
+        - Označí možnost odvety jako uzavřenou.
+
+        **Parametry:**
+        - `game_id` – UUID identifikátor původní dokončené hry.
+
+        **Podmínky:**
+        - Uživatel musí být přihlášen.
+        - Uživatel musí být účastníkem původní hry.
+        - Původní hra musí být ve stavu `finished`.
+        - Pro původní hru musí existovat aktivní pozvánka k odvetě.
+        - Uživatel může odmítnout pouze pozvánku od soupeře.
+
+        Po odmítnutí je pozvánka odstraněna a možnost odvety
+        pro původní hru je uzavřena na dobu 60 sekund.
+
+        **Možné chyby:**
+        - **403 Forbidden** – uživatel není účastníkem hry nebo se pokouší
+          odmítnout vlastní pozvánku.
+        - **404 Not Found** – pozvánka k odvetě nebyla nalezena.
+        - **405 Method Not Allowed** – původní hra není dokončena.
+        """,
+        "responses": {
+            403: {"description": "Uživatel není oprávněn odmítnout tuto pozvánku."},
+            404: {"description": "Pozvánka k odvetě nebyla nalezena."},
+            405: {"description": "Původní hra není dokončena."},
+        },
+    }
+
+
