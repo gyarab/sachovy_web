@@ -18,6 +18,10 @@ class GameRepository:
         await self.session.flush()
         return game
 
+    async def delete_game(self, game: Game):
+        await self.session.delete(game)
+        await self.session.flush()
+
     async def get_games_by_user(self, user_id: uuid.UUID, limit: int = 10, offset: int = 0):
         count_stmt = select(func.count(Game.id)).where(or_(Game.white_player_id == user_id,
                                                            Game.black_player_id == user_id))

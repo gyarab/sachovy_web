@@ -98,6 +98,14 @@ class GameService:
 
         return game
 
+    async def remove_game(self, current_user: uuid.UUID, game: Game):
+        if str(current_user) != str(game.white_player_id) and str(current_user) != str(game.black_player_id):
+            raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="You are not a player in this game")
+        if game.status != "waiting":
+            raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is already started or finished")
+        await self.repo.delete_game(game)
+        await self.repo.commit()
+
     async def accept_invite(self, current_user, invite_id: uuid.UUID):
         invite_data = await storage.get(f"invite_id:{invite_id}")
         if invite_data is None:

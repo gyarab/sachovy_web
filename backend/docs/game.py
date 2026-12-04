@@ -360,3 +360,42 @@ class GameDocumentation:
             405: {"description": "Hra není rozehraná nebo nebyla nabídnuta remíza."},
         },
     }
+
+    remove_game = {
+        "summary": "Odstranění herní místnosti",
+        "description": """
+        Odstraní existující herní místnost, ve které je aktuálně přihlášený
+        uživatel jedním z hráčů.
+
+        **Průběh operace:**
+        - Vyhledá hru podle jejího UUID prostřednictvím závislosti `get_user_game`.
+        - Ověří, zda je aktuálně přihlášený uživatel účastníkem hry.
+        - Zkontroluje, zda je hra ve stavu `waiting`.
+        - Odstraní herní místnost z databáze.
+        - Potvrdí změny v databázi.
+
+        **Parametry:**
+        - `game_id` – UUID identifikátor herní místnosti, která má být odstraněna.
+
+        **Podmínky:**
+        - Uživatel musí být přihlášen.
+        - Uživatel musí být jedním z účastníků hry.
+        - Hra musí být ve stavu `waiting`.
+        - Odstranit lze pouze hru, která ještě nebyla zahájena.
+
+        **Možné chyby:**
+        - **401 Unauthorized** – uživatel není přihlášen.
+        - **403 Forbidden** – uživatel není účastníkem dané hry.
+        - **404 Not Found** – hra nebyla nalezena.
+        - **405 Method Not Allowed** – hra již byla zahájena nebo ukončena.
+
+        Po úspěšném odstranění vrací endpoint potvrzení operace.
+        """,
+        "responses": {
+            401: {"description": "Uživatel není přihlášen."},
+            403: {"description": "Uživatel není účastníkem dané hry."},
+            404: {"description": "Hra nebyla nalezena."},
+            405: {"description": "Hra již byla zahájena nebo ukončena."},
+        },
+    }
+

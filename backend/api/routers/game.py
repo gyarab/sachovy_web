@@ -27,6 +27,12 @@ async def create_game(
     game = await service.create_game(current_user, payload)
     return game
 
+@router.delete("/remove/{game_id}", **GameDocumentation.remove_game)
+async def remove_game(game: Game = Depends(get_user_game),
+                      current_user: uuid.UUID = Depends(get_current_user),
+                      service: GameService = Depends(get_game_service)):
+    await service.remove_game(current_user, game)
+    return {"Success": True}
 
 @router.get(
     "/open",
