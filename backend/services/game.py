@@ -124,6 +124,22 @@ class GameService:
         await storage.delete(f"invite_id:{invite_id}")
         return result
 
+    async def decline_invite(self, current_user, invite_id: uuid.UUID):
+        invite_data = await storage.get(f"invite_id:{invite_id}")
+        if invite_data is None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Invite not found")
+        invite_data = json.loads(invite_data)
+        if str(invite_data["opponent_id"]) != str(current_user):
+            raise HTTPException(status_code=HTTP_403_FORBIDDEN, detail="This invite is not for you")
+        game = await self.repo.get_game_by_id(invite_data["game_id"])
+        if game.status != "waiting":
+            raise HTTPException(status_code=HTTP_405_METHOD_NOT_ALLOWED, detail="Game is already started or finished")
+        if game is None:
+            raise HTTPException(status_code=HTTP_404_NOT_FOUND, detail="Game not found")
+        await self.repo.delete_game(game)
+        await self.repo.commit()
+        await storage.delete(f"invite_id:{invite_id}")
+
     async def get_open_games(self, limit: int = 20, offset: int = 0) -> dict:
         games, total = await self.repo.get_open_games(limit=limit, offset=offset)
         return {

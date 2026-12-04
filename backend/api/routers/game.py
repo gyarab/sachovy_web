@@ -112,8 +112,8 @@ async def decline_invite(
     current_user=Depends(get_current_user),
     service: GameService = Depends(get_game_service),
 ):
-    # Implementace bude doplněna později.
-    pass
+    await service.decline_invite(current_user, invite_id)
+    return {"Success": True}
 
 @router.post(
     "/{game_id}/resign",

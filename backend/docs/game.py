@@ -164,19 +164,41 @@ class GameDocumentation:
     decline_invite = {
         "summary": "Odmítnutí pozvánky do hry",
         "description": """
-        Endpoint je určen k odmítnutí pozvánky do soukromé hry.
+        Odmítne pozvánku do soukromé hry a odstraní odpovídající
+        herní místnost.
 
-        Aktuální implementace zatím není dokončena.
+        **Průběh operace:**
+        - Vyhledá pozvánku v Redis podle jejího UUID.
+        - Ověří, zda pozvánka existuje.
+        - Zkontroluje, zda je pozvánka určena aktuálně přihlášenému uživateli.
+        - Vyhledá odpovídající herní místnost podle jejího UUID.
+        - Ověří existenci herní místnosti.
+        - Odstraní herní místnost z databáze.
+        - Potvrdí změny v databázi.
+        - Odstraní pozvánku z Redis.
 
-        Po dokončení by měl endpoint:
-        - Ověřit existenci pozvánky.
-        - Ověřit, zda je pozvánka určena aktuálnímu uživateli.
-        - Odstranit nebo označit pozvánku jako odmítnutou.
-        - Vrátit potvrzení o provedení operace.
+        **Parametry:**
+        - `invite_id` – UUID identifikátor pozvánky, kterou chce uživatel odmítnout.
 
-        **Poznámka:** V současné implementaci endpoint neprovádí
-        žádnou operaci a vrací hodnotu `None`.
+        **Podmínky:**
+        - Uživatel musí být přihlášen.
+        - Pozvánka musí existovat v Redis.
+        - Pozvánka musí být určena aktuálně přihlášenému uživateli.
+        - Odpovídající herní místnost musí existovat.
+
+        **Možné chyby:**
+        - **401 Unauthorized** – uživatel není přihlášen.
+        - **403 Forbidden** – pozvánka není určena aktuálnímu uživateli.
+        - **404 Not Found** – pozvánka nebo odpovídající herní místnost nebyla nalezena.
+
+        Po úspěšném odmítnutí je herní místnost odstraněna z databáze
+        a pozvánka je odstraněna z Redis.
         """,
+        "responses": {
+            401: {"description": "Uživatel není přihlášen."},
+            403: {"description": "Pozvánka není určena aktuálnímu uživateli."},
+            404: {"description": "Pozvánka nebo herní místnost nebyla nalezena."},
+        },
     }
 
     resign_game = {
