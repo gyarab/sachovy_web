@@ -1,30 +1,29 @@
 import asyncio
 from datetime import datetime, timedelta
-from sqlalchemy import delete
+from sqlalchemy import delete, text, func
 from backend.db.models import Game
-from backend.db.session import SessionFactory
+from backend.db import session as sess
 
 
 async def cleanup_stale_games():
     while True:
         try:
             await asyncio.sleep(300)
-            if SessionFactory is None:
+            if sess.SessionFactory is None:
                 continue
 
-            cutoff = datetime.utcnow() - timedelta(minutes=5)
-
-            async with SessionFactory() as session:
+            async with sess.SessionFactory() as session:
                 stmt = delete(Game).where(
                     Game.status == "waiting",
-                    Game.created_at < cutoff,
+                    Game.created_at < func.now() - text("interval '300 seconds'"),
                 )
                 await session.execute(stmt)
                 await session.commit()
+
         except asyncio.CancelledError:
             break
         except Exception as e:
-            print(f"Error cleaning up stale games: {e}")
+            print(f"Error cleaning up stale games: {e}", flush=True)
 
 def swap_score(score: str | None):
     if not score or "-" not in score:
