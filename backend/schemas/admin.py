@@ -20,7 +20,7 @@ class PlayerInfoSchema(BaseModel):
     ban_reason: str | None
     is_muted: bool
     mute_reason: str | None
-    created_at: str
+    created_at: datetime
 
 class MessageInfoSchema(BaseModel):
     id: UUID
@@ -54,9 +54,10 @@ class ShortComplaintSchema(BaseModel):
     reviewed_by: EmailStr | None
     created_at: datetime
 
-class ComplaintsResponseSchema(BaseModel):
+class ComplaintResponseSchema(BaseModel):
     id: UUID
     type: str
+    status: str
     sender: PlayerInfoSchema
     suspect: PlayerInfoSchema
     game: GameInfoSchema | None

@@ -1,11 +1,12 @@
 from typing import List
+from uuid import UUID
 
 from fastapi import APIRouter, Query
 from fastapi.params import Depends
 
 from backend.api.dependencies import get_current_admin, get_admin_service
 from backend.docs.admin import AdminDocumentation
-from backend.schemas.admin import ComplaintsResponseSchema, ShortComplaintSchema
+from backend.schemas.admin import ComplaintResponseSchema, ShortComplaintSchema
 from backend.services.admin import AdminService
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -19,3 +20,9 @@ async def get_pending_complaints(admin = Depends(get_current_admin),
                                  offset: int = Query(default=0, ge=0)):
     complaints = await service.get_pending_complaints(limit=limit, offset=offset)
     return complaints
+
+@router.get("/complaints/{complaint_id}", response_model=ComplaintResponseSchema)
+async def get_complaint(complaint_id: UUID, admin = Depends(get_current_admin),
+                        service: AdminService = Depends(get_admin_service)):
+    complaint = await service.get_complaint(complaint_id)
+    return complaint
