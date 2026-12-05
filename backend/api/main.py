@@ -6,6 +6,9 @@ from fastapi.staticfiles import StaticFiles
 
 from pathlib import Path as path
 
+from starlette.middleware.cors import CORSMiddleware
+
+from backend.config.config import config
 from backend.core.utils import cleanup_stale_games
 from backend.db.session import connect_db, close_db
 from backend.api.routers.user import router as user_router
@@ -166,4 +169,13 @@ api_router.include_router(game_router)
 api_router.include_router(friends_router)
 api_router.include_router(chat_router)
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.CORS.origins,
+    allow_credentials=True,
+    allow_methods=config.CORS.methods,
+    allow_headers=config.CORS.headers,
+)
+
 app.include_router(api_router)
+

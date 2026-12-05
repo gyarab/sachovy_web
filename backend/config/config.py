@@ -24,10 +24,17 @@ class Mail:
     password: str
 
 @dataclass
+class CORS:
+    origins: list
+    methods: list
+    headers: list
+
+@dataclass
 class Config:
     postgres: Postgres
     redis: Redis
     mail: Mail
+    CORS: CORS
 
 def load_config(path: str | None = None):
     env = Env()
@@ -49,6 +56,10 @@ def load_config(path: str | None = None):
                   user=env("SMTP_USER"),
                   password=env("SMTP_PASSWORD"),
                   ),
+        CORS=CORS(origins=env.list("ALLOW_ORIGINS"),
+                   methods=env.list("ALLOW_METHODS"),
+                   headers=env.list("ALLOW_HEADERS"),
+                   ),
     )
 
 config = load_config() # instance configu, kterou pouzivame vsudy
