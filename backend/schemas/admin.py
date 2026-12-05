@@ -68,3 +68,6 @@ class ComplaintResponseSchema(BaseModel):
 
 class ComplaintSolutionSchema(BaseModel):
     result: Literal["resolved", "rejected"]
+
+class UserPunishmentSchema(BaseModel):
+    reason: str

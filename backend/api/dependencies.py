@@ -26,6 +26,11 @@ async def get_current_user(session_id = Cookie(None)):
     if user_id is None:
         raise HTTPException(status_code=401, detail="Unauthorized")
 
+    is_banned = await storage.get(f"banned_user:{user_id}")
+
+    if is_banned is not None:
+        raise HTTPException(status_code=403, detail="Your account is banned")
+
     return user_id
 
 async def get_current_admin(current_user: uuid.UUID = Depends(get_current_user),

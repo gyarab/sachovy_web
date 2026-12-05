@@ -99,6 +99,9 @@ class UserService:
         if user is None or not verify_password(schema.password, user.hash_password):
             raise HTTPException(status_code=401, detail="Incorrect email or password")
 
+        if user.is_banned:
+            raise HTTPException(status_code=403, detail="Your account is banned")
+
         session_id = str(uuid.uuid4()) # vytvarime novy session_id
 
         await storage.set("session_id:" + session_id, str(user.id)) # pridavame session do schranky

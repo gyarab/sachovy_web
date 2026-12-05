@@ -3,7 +3,7 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
-from backend.db.models import Complaint
+from backend.db.models import Complaint, User
 
 
 class AdminRepository:
@@ -38,6 +38,28 @@ class AdminRepository:
         complaint.status = result
         complaint.reviewed_by = admin_email
         await self.session.flush()
+
+    async def ban_user(self, user: User, reason: str):
+        user.is_banned = True
+        user.ban_reason = reason
+        await self.session.flush()
+
+    async def unban_user(self, user: User):
+        user.is_banned = False
+        user.ban_reason = None
+        await self.session.flush()
+
+    async def mute_user(self, user: User, reason: str):
+        user.is_muted = True
+        user.mute_reason = reason
+        await self.session.flush()
+
+    async def unmute_user(self, user: User):
+        user.is_muted = False
+        user.mute_reason = None
+        await self.session.flush()
+
+
 
     async def commit(self):
         await self.session.commit()
