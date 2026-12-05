@@ -30,11 +30,16 @@ class CORS:
     headers: list
 
 @dataclass
+class Admin:
+    emails: list
+
+@dataclass
 class Config:
     postgres: Postgres
     redis: Redis
     mail: Mail
     CORS: CORS
+    admins: Admin
 
 def load_config(path: str | None = None):
     env = Env()
@@ -60,6 +65,7 @@ def load_config(path: str | None = None):
                    methods=env.list("ALLOW_METHODS"),
                    headers=env.list("ALLOW_HEADERS"),
                    ),
+        admins=Admin(emails=env.list("ADMIN_EMAILS")),
     )
 
 config = load_config() # instance configu, kterou pouzivame vsudy

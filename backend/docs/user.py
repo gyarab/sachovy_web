@@ -312,4 +312,54 @@ class UserDocumentation:
             422: {"description": "Neplatné parametry stránkování."},
         },
     }
+    set_complaint = {
+        "summary": "Nahlášení uživatele",
+        "description": """
+        Vytvoří nové hlášení (stížnost) na konkrétního uživatele.
+
+        Průběh operace:
+        - Ověří, zda aktuální uživatel nenahlašuje sám sebe.
+        - Vyhledá uživatele, na kterého je hlášení podáváno.
+        - Pokud je zadáno `game_id`, ověří, zda daná hra existuje.
+        - Pokud je zadáno `message_id`, ověří, zda daná zpráva existuje.
+        - Vytvoří nové hlášení obsahující typ přestupku, důvod a případné
+          propojení s konkrétní hrou nebo zprávou.
+        - Uloží hlášení do databáze.
+
+        Parametry:
+        - `suspect_id` – UUID uživatele, na kterého je hlášení podáváno.
+        - `type` – typ hlášení. Povolené hodnoty:
+          - `cheating` – podvádění.
+          - `spam` – spam.
+          - `insult` – urážky.
+          - `stalling` – úmyslné zdržování hry.
+          - `other` – jiné nevhodné chování.
+        - `game_id` – nepovinné UUID hry, které se hlášení týká.
+        - `message_id` – nepovinné UUID konkrétní zprávy, které se hlášení týká.
+        - `reason` – textový důvod hlášení.
+
+        Podmínky:
+        - Uživatel musí být přihlášen.
+        - Uživatel nesmí podat hlášení sám na sebe.
+        - Nahlášený uživatel musí existovat.
+        - Pokud je zadáno `game_id`, příslušná hra musí existovat.
+        - Pokud je zadáno `message_id`, příslušná zpráva musí existovat.
+        - Typ hlášení musí odpovídat jedné z povolených hodnot.
+
+        Možné chyby:
+        - **400 Bad Request** – uživatel se pokusil nahlásit sám sebe.
+        - **401 Unauthorized** – uživatel není přihlášen.
+        - **404 Not Found** – nahlášený uživatel nebyl nalezen.
+        - **404 Not Found** – zadaná hra nebyla nalezena.
+        - **404 Not Found** – zadaná zpráva nebyla nalezena.
+        - **422 Unprocessable Entity** – neplatná vstupní data, například
+          nepovolený typ hlášení.
+        """,
+        "responses": {
+            400: {"description": "Uživatel nemůže podat hlášení sám na sebe."},
+            401: {"description": "Uživatel není přihlášen."},
+            404: {"description": "Nahlášený uživatel, hra nebo zpráva nebyli nalezeni."},
+            422: {"description": "Neplatná vstupní data."},
+        },
+    }
 

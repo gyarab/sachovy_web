@@ -17,7 +17,7 @@ from backend.db.storage import storage
 from backend.docs.user import UserDocumentation
 from backend.schemas.game import PaginatedGamesResponse
 from backend.schemas.user import UserRegistrationSchema, UserResponseSchema, UserCredsSchema, ChangeNameSchema, \
-    ChangePasswordSchema, VerifyEmailSchema
+    ChangePasswordSchema, VerifyEmailSchema, ComplaintSchema
 from backend.services.email import EmailService
 from backend.services.game import GameService
 from backend.services.user import UserService
@@ -248,3 +248,11 @@ async def get_user_games(
         limit=limit,
         offset=offset,
     )
+
+@router.post("/{suspect_id}/complaint", **UserDocumentation.set_complaint)
+async def set_complaint(suspect_id,
+                        data: ComplaintSchema,
+                        current_user: UUID = Depends(get_current_user),
+                        service: UserService = Depends(get_user_service)):
+    await service.set_complaint(current_user=current_user, suspect_id=suspect_id, data=data)
+    return {"Success": True}

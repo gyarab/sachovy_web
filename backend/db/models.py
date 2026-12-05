@@ -24,6 +24,11 @@ class User(Base):
     losses: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     draws: Mapped[int] = mapped_column(default=0, server_default=text("0"))
 
+    is_banned: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    ban_reason: Mapped[Optional[str]] = mapped_column(nullable=True)
+    is_muted: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
+    mute_reason: Mapped[Optional[str]] = mapped_column(nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
     games_as_white: Mapped[list["Game"]] = relationship(
@@ -123,3 +128,27 @@ class Message(Base):
         foreign_keys=[sender_id], back_populates="messages"
     )
     game: Mapped["Game"] = relationship(foreign_keys=[game_id])
+
+class Complaint(Base): # stiznosti
+    __tablename__ = "complaints"
+
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID, primary_key=True, default=uuid.uuid4)
+    type: Mapped[Literal["cheating", "spam", "insult", "stalling", "other"]] = mapped_column(nullable=False)
+    sender_id: Mapped[uuid.UUID] = mapped_column(PGUUID, ForeignKey("users.id"), nullable=False, index=True)
+    suspect_id: Mapped[uuid.UUID] = mapped_column(PGUUID, ForeignKey("users.id"), nullable=False, index=True)
+    game_id: Mapped[Optional[uuid.UUID]] = mapped_column(PGUUID, ForeignKey("games.id"), nullable=True, index=True)
+    message_id: Mapped[Optional[uuid.UUID]] = mapped_column(PGUUID, ForeignKey("messages.id"), nullable=True, index=True)
+    reason: Mapped[str] = mapped_column(nullable=False)
+    status: Mapped[Literal["pending", "resolved", "rejected"]] = mapped_column(nullable=False, default="pending", index=True)
+    reviewed_by: Mapped[Optional[uuid.UUID]] = mapped_column(PGUUID, ForeignKey("users.id"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+
+    sender: Mapped["User"] = relationship(foreign_keys=[sender_id])
+    suspect: Mapped["User"] = relationship(foreign_keys=[suspect_id])
+    game: Mapped[Optional["Game"]] = relationship(foreign_keys=[game_id])
+    message: Mapped[Optional["Message"]] = relationship(foreign_keys=[message_id])
+    reviewer: Mapped[Optional["User"]] = relationship(foreign_keys=[reviewed_by])
+
+    __table_args__ = (
+        CheckConstraint("sender_id != suspect_id", name="ck_no_self_complaint"),
+    )

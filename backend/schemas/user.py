@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Literal
 from uuid import UUID
 
 from pydantic import Field, ConfigDict
@@ -57,3 +57,9 @@ class UserResponseSchema(BaseModel):
 class VerifyEmailSchema(BaseModel):
     email: EmailStr
     code: str = Field(min_length=6, max_length=6, examples=["123456"])
+
+class ComplaintSchema(BaseModel):
+    type: Literal["cheating", "spam", "insult", "stalling", "other"]
+    game_id: Optional[UUID] = None
+    message_id: Optional[UUID] = None
+    reason: str

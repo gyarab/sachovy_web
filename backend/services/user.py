@@ -8,15 +8,19 @@ from fastapi import HTTPException, Cookie
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.auth.hash import hash_password, verify_password
-from backend.db.models import User
+from backend.db.models import User, Complaint
+from backend.db.repositories.chat import ChatRepository
+from backend.db.repositories.game import GameRepository
 from backend.db.repositories.user import UserRepository
 from backend.db.storage import storage
-from backend.schemas.user import UserRegistrationSchema, UserCredsSchema, VerifyEmailSchema
+from backend.schemas.user import UserRegistrationSchema, UserCredsSchema, VerifyEmailSchema, ComplaintSchema
 
 
 class UserService:
     def __init__(self, session: AsyncSession):
         self.repo = UserRepository(session)
+        self.game_repo = GameRepository(session)
+        self.chat_repo = ChatRepository(session)
 
     async def prepare_registration(self, schema: UserRegistrationSchema) -> str:
 
@@ -145,4 +149,37 @@ class UserService:
             raise HTTPException(status_code=400, detail="Invalid result")
 
         await self.repo.change_stat(user, result, elo_diff)
+        await self.repo.commit()
+
+    async def set_complaint(self, current_user: uuid.UUID, suspect_id: uuid.UUID, data: ComplaintSchema):
+        if current_user == suspect_id:
+            raise HTTPException(status_code=400, detail="You cannot complain about yourself")
+
+        suspect = await self.repo.get_user_by_id(suspect_id)
+
+        if suspect is None:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        if data.game_id is not None:
+            game = await self.game_repo.get_game_by_id(data.game_id)
+            if game is None:
+                raise HTTPException(status_code=404, detail="Game not found")
+            if str(game.white_player_id) != current_user and str(game.black_player_id) != current_user:
+                raise HTTPException(status_code=403, detail="You are not a participant in this game")
+
+        if data.message_id is not None:
+            message = await self.chat_repo.get_message_by_id(data.message_id)
+            if message is None:
+                raise HTTPException(status_code=404, detail="Message not found")
+            if str(message.game.white_player_id) != current_user and str(message.game.black_player_id) != current_user:
+                raise HTTPException(status_code=403, detail="This message is not from your game")
+
+        complaint = Complaint(type=data.type,
+                              sender_id=current_user,
+                              suspect_id=suspect_id,
+                              game_id=data.game_id,
+                              message_id=data.message_id,
+                              reason=data.reason)
+
+        await self.repo.create_complaint(complaint)
         await self.repo.commit()

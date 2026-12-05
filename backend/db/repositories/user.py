@@ -1,6 +1,6 @@
 from typing import Literal
 
-from backend.db.models import User
+from backend.db.models import User, Complaint
 import uuid
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -85,6 +85,10 @@ class UserRepository:
             user.draws += 1
         user.elo += elo_diff
 
+        await self.session.flush()
+
+    async def create_complaint(self, complaint: Complaint):
+        self.session.add(complaint)
         await self.session.flush()
 
     async def commit(self):

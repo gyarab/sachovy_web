@@ -1,5 +1,4 @@
 import asyncio
-import datetime
 
 from fastapi import FastAPI, APIRouter
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +14,7 @@ from backend.api.routers.user import router as user_router
 from backend.api.routers.game import router as game_router
 from backend.api.routers.friends import router as friends_router
 from backend.api.routers.chat import router as chat_router
+from backend.api.routers.admin import router as admin_router
 
 # Životní cyklus API.
 # Při spuštění se připojí databáze a spustí úloha
@@ -168,6 +168,7 @@ api_router.include_router(user_router)
 api_router.include_router(game_router)
 api_router.include_router(friends_router)
 api_router.include_router(chat_router)
+api_router.include_router(admin_router)
 
 app.add_middleware(
     CORSMiddleware,
