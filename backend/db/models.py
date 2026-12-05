@@ -14,7 +14,7 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(PGUUID, primary_key=True, default=uuid.uuid4)
-    name: Mapped[str] = mapped_column(nullable=False)
+    name: Mapped[str] = mapped_column(unique=True, nullable=False)
     email: Mapped[str] = mapped_column(unique=True, nullable=False)
     avatar_url: Mapped[Optional[str]] = mapped_column(nullable=True, default=None)
     hash_password: Mapped[str] = mapped_column(nullable=False)
@@ -32,7 +32,9 @@ class User(Base):
     games_as_black: Mapped[list["Game"]] = relationship(
         back_populates="black_player", foreign_keys="Game.black_player_id"
     )
-
+    messages: Mapped[list["Message"]] = relationship(
+        back_populates="sender", foreign_keys="Message.sender_id"
+    )
 
 class Game(Base):
     __tablename__ = "games"
@@ -103,3 +105,21 @@ class Friendship(Base):
         UniqueConstraint("requester_id", "addressee_id", name="uq_friendship_pair"),
         CheckConstraint("requester_id != addressee_id", name="ck_no_self_friendship"),
     )
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(PGUUID, primary_key=True, default=uuid.uuid4)
+    sender_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    game_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID, ForeignKey("games.id", ondelete="CASCADE"), index=True
+    )
+    text: Mapped[str] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
+
+    sender: Mapped["User"] = relationship(
+        foreign_keys=[sender_id], back_populates="messages"
+    )
+    game: Mapped["Game"] = relationship(foreign_keys=[game_id])

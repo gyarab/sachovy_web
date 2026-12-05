@@ -11,7 +11,7 @@ from backend.db.session import connect_db, close_db
 from backend.api.routers.user import router as user_router
 from backend.api.routers.game import router as game_router
 from backend.api.routers.friends import router as friends_router
-
+from backend.api.routers.chat import router as chat_router
 
 # Životní cyklus API.
 # Při spuštění se připojí databáze a spustí úloha
@@ -164,5 +164,6 @@ app.mount(
 api_router.include_router(user_router)
 api_router.include_router(game_router)
 api_router.include_router(friends_router)
+api_router.include_router(chat_router)
 
 app.include_router(api_router)
