@@ -65,3 +65,6 @@ class ComplaintResponseSchema(BaseModel):
     reason: str
     reviewed_by: EmailStr | None
     created_at: datetime
+
+class ComplaintSolutionSchema(BaseModel):
+    result: Literal["resolved", "rejected"]

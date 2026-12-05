@@ -1,3 +1,5 @@
+from typing import Literal
+
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
@@ -31,3 +33,11 @@ class AdminRepository:
             )).where(Complaint.id == complaint_id)
         complaint = await self.session.execute(stmt)
         return complaint.scalar_one_or_none()
+
+    async def complaint_solution(self, complaint: Complaint, admin_email: str, result: Literal["resolved", "rejected"]):
+        complaint.status = result
+        complaint.reviewed_by = admin_email
+        await self.session.flush()
+
+    async def commit(self):
+        await self.session.commit()
