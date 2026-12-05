@@ -5,9 +5,11 @@ from fastapi import Cookie, Depends, Path, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
+from backend.config.config import config
 from backend.db import session as sess
 from backend.db.models import User
 from backend.db.storage import storage
+from backend.services.admin import AdminService
 from backend.services.chat import ChatService
 from backend.services.friends import FriendsService
 from backend.services.game import GameService
@@ -26,9 +28,19 @@ async def get_current_user(session_id = Cookie(None)):
 
     return user_id
 
+async def get_current_admin(current_user: uuid.UUID = Depends(get_current_user),
+                            session: AsyncSession = Depends(get_session),):
+    user = await UserService(session).get_user_by_id(current_user)
+    if user is None:
+        raise HTTPException(status_code=404, detail="User not found")
+    if user.email not in config.admins.emails:
+        raise HTTPException(status_code=403, detail="Forbidden")
+    return user
+
+
 async def get_user_game(
     game_id: uuid.UUID = Path(...),
-    current_user: User = Depends(get_current_user),
+    current_user: uuid.UUID = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ):
 
@@ -68,3 +80,8 @@ def get_chat_service(
     session: AsyncSession = Depends(get_session),
 ) -> ChatService:
     return ChatService(session)
+
+def get_admin_service(
+    session: AsyncSession = Depends(get_session),
+) -> AdminService:
+    return AdminService(session)

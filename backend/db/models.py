@@ -88,7 +88,11 @@ class Game(Base):
         foreign_keys=[black_player_id], back_populates="games_as_black"
     )
     winner: Mapped[Optional["User"]] = relationship(foreign_keys=[winner_id])
-
+    messages: Mapped[list["Message"]] = relationship(
+        back_populates="game",
+        foreign_keys="Message.game_id",
+        cascade="all, delete-orphan",
+    )
 class Friendship(Base):
     __tablename__ = "friendships"
 
@@ -127,7 +131,10 @@ class Message(Base):
     sender: Mapped["User"] = relationship(
         foreign_keys=[sender_id], back_populates="messages"
     )
-    game: Mapped["Game"] = relationship(foreign_keys=[game_id])
+    game: Mapped[Optional["Game"]] = relationship(
+        foreign_keys=[game_id],
+        back_populates="messages",
+    )
 
 class Complaint(Base): # stiznosti
     __tablename__ = "complaints"
@@ -140,14 +147,13 @@ class Complaint(Base): # stiznosti
     message_id: Mapped[Optional[uuid.UUID]] = mapped_column(PGUUID, ForeignKey("messages.id"), nullable=True, index=True)
     reason: Mapped[str] = mapped_column(nullable=False)
     status: Mapped[Literal["pending", "resolved", "rejected"]] = mapped_column(nullable=False, default="pending", index=True)
-    reviewed_by: Mapped[Optional[uuid.UUID]] = mapped_column(PGUUID, ForeignKey("users.id"), nullable=True, index=True)
+    reviewed_by: Mapped[Optional[str]] = mapped_column(nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), index=True)
 
     sender: Mapped["User"] = relationship(foreign_keys=[sender_id])
     suspect: Mapped["User"] = relationship(foreign_keys=[suspect_id])
     game: Mapped[Optional["Game"]] = relationship(foreign_keys=[game_id])
     message: Mapped[Optional["Message"]] = relationship(foreign_keys=[message_id])
-    reviewer: Mapped[Optional["User"]] = relationship(foreign_keys=[reviewed_by])
 
     __table_args__ = (
         CheckConstraint("sender_id != suspect_id", name="ck_no_self_complaint"),
