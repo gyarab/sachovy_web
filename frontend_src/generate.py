@@ -27,20 +27,31 @@ npm_items_str = ["node_modules", "packeae-lock.json", "package.json"]
 ignore_items_str = ["generate.py", replacement_dict_file]
 
 npm_items_src, npm_items_tmp = [[str(directory/item) for item in npm_items_str] for directory in (source_directory, temp_directory)]
-ignore_items = [str(source_directory/item) for item in ignore_items_str+npm_items_str]
-
+ignore_items_str = [str(source_directory/item) for item in ignore_items_str+npm_items_str]
 
 class Match:
-    def __init__(self, *ends):
-        self.ends = ends
+    def __init__(self, *types):
+        self.types = types
     def __contains__(self, item):
-        for end in self.ends:
+        for end in self.types:
             if item[-len(end):] == end:
                 return True
         return False
 
 replace_in_files = Match(".html", ".css", ".js", ".c")
 twcss_files = Match(".css")
+
+class MatchWith:
+    def __init__(self, types):
+        self.types = types.items()
+    def __getitem__(self, item):
+        for end, typestr in self.types:
+            if item[-len(end):] == end:
+                return typestr
+        return ""
+
+file_types = ["html", "css", "js", "json"]
+prefix_keys = {f".{t}": f"{t}_prefix" for t in file_types}
 
 
 replacement_dict_file = str(source_directory/replacement_dict_file)
@@ -54,8 +65,22 @@ def load_replacement_dict():
     global replacement_dict
     with open(replacement_dict_file, mode="r", encoding="utf-8") as f:
         replacement_dict = load(f, Loader=Loader)
-        prefix = replacement_dict["prefix"]
-        replacement_dict = {f"<???{key}???>": prefix + value for key, value in replacement_dict.items()}
+
+        try:
+            prefix = replacement_dict["prefix"]
+        except KeyError:
+            prefix = ""
+
+        prefixes = {}
+        for key, value in prefix_keys.items():
+            try:
+                prefixes[key] = replacement_dict[value]
+            except KeyError:
+                pass
+
+        prefixes = MatchWith(prefixes)
+
+        replacement_dict = {f"<???{key}???>": prefix + prefixes[value] + value for key, value in replacement_dict.items()}
 
 def generate(src, dst, tmp, replace, twcss):
     with open(src, mode="r", encoding="utf-8") as srcf:
@@ -71,7 +96,7 @@ def generate(src, dst, tmp, replace, twcss):
 
     if twcss:
         run(command_prefix+["-i", tmp, "-o", dst])
-        #os.remove(tmp)
+        os.remove(tmp)
 
 def rekurze(src, dst, tmp):
     dests = (dst, tmp)
@@ -80,7 +105,7 @@ def rekurze(src, dst, tmp):
         src_item = src/item_rel
         src_item_str = str(src_item)
 
-        if src_item_str in ignore_items:
+        if src_item_str in ignore_items_str:
             continue
         
         dest_items = [None] * len(dests)
@@ -92,8 +117,7 @@ def rekurze(src, dst, tmp):
             dest_items_str[i] = item_str
             if src_item.is_dir() and not item.is_dir():
                 os.mkdir(item_str)
-
-             
+ 
         if src_item.is_file():
             replace, twcss = src_item_str in replace_in_files, src_item_str in twcss_files
             generate(src_item_str, *dest_items_str, replace, twcss)
