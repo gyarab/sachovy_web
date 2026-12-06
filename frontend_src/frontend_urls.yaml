@@ -1,3 +1,7 @@
-prefix: "/static/"
+#prefix: "/static/"
+prefix: "../"
+css_prefix: "css/"
+js_prefix: "js/"
+html_prefix: "html/"
 loading_page_css: "loading.css"
 loadserviceworker_js: "load_serviceworker.js"
