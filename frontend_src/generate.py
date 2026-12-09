@@ -12,7 +12,7 @@ except ImportError:
 
 
 command_prefix = ["npx", "@tailwindcss/cli"]
-replacement_dict_file="frontend_urls.yaml"
+replacement_dict_file="replace.yaml"
 replacement_dict = None
 
 root_path = Path(argv[1])
