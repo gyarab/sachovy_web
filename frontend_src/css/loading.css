@@ -1,21 +1,34 @@
 @import "tailwindcss";
+@source "<???css2singlepagehtml_path???>";
 
-.fill-whole-page {
+@function --min-visible(--val <number>) {
+    result: calc(var(--val) * min(1vh, 1vw));
+}
+@utility hminv-* {
+    height: --min-visible(--value(number))
+}
+@utility wminv-* {
+    width: --min-visible(--value(number))
+}
+
+.g-center {
+    @apply grid content-center;
     height: 100vh;
     width: 100vw;
+
+    padding: 0;
+    margin: 0;
 }
 
 .loading-animation {
-    @apply rounded-full;
+    @apply aspect-square rounded-full;
 
-    width: min(15vh, 15vw);
-    height: min(15vh, 15vw);
     padding: 0;
     border: 0;
 
     animation: spin 1.5s linear infinite;
     transform-origin: center;
-    transform-box: fill-box;
+    /*transform-box: fill-box;*/
 
     background: conic-gradient(
         #474747 10deg 50deg,
