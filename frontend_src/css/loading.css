@@ -4,11 +4,9 @@
 @function --min-visible(--val <number>) {
     result: calc(var(--val) * min(1vh, 1vw));
 }
-@utility hminv-* {
-    height: --min-visible(--value(number))
-}
-@utility wminv-* {
-    width: --min-visible(--value(number))
+
+.wminv {
+    width: calc(10 * min(1vh, 1vw));
 }
 
 .g-center {
@@ -18,6 +16,14 @@
 
     padding: 0;
     margin: 0;
+}
+
+.after-text::after {
+    content: attr(after-text)
+}
+
+.text-center {
+    text-align: center;
 }
 
 .loading-animation {
