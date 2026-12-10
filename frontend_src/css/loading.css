@@ -6,7 +6,7 @@
 }
 
 .wminv {
-    width: calc(10 * min(1vh, 1vw));
+    width: calc(12 * min(1vh, 1vw));
 }
 
 .g-center {
