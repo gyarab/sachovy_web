@@ -13,7 +13,8 @@ from backend.db.repositories.chat import ChatRepository
 from backend.db.repositories.game import GameRepository
 from backend.db.repositories.user import UserRepository
 from backend.db.storage import storage
-from backend.schemas.user import UserRegistrationSchema, UserCredsSchema, VerifyEmailSchema, ComplaintSchema
+from backend.schemas.user import UserRegistrationSchema, UserCredsSchema, VerifyEmailSchema, ComplaintSchema, \
+    VerifyResetSchema
 
 
 class UserService:
@@ -23,10 +24,13 @@ class UserService:
         self.chat_repo = ChatRepository(session)
 
     async def prepare_registration(self, schema: UserRegistrationSchema) -> str:
-
         if await self.repo.get_user_by_email(email=schema.email) is not None:
             raise HTTPException(status_code=409, detail="Email already registered")
-
+        previous_code = await storage.get(f"reg_verify:{schema.email}")
+        if previous_code is not None:
+            ttl = await storage.ttl(f"reg_verify:{schema.email}")
+            raise HTTPException(status_code=400, detail=f"Registration already in progress."
+                                                        f" Please wait {ttl} seconds and try again")
         code = f"{secrets.randbelow(1000000):06d}"
         pending_data = {
             "name": schema.name,
@@ -58,7 +62,8 @@ class UserService:
 
         if data["code"] != schema.code:
             data["attempts"] += 1
-            await storage.set(redis_key, json.dumps(data), ex=600)
+            ttl = await storage.ttl(redis_key)
+            await storage.set(redis_key, json.dumps(data), ex=ttl)
             raise HTTPException(status_code=400, detail="Invalid verification code")
 
         model = User(
@@ -74,6 +79,58 @@ class UserService:
         await storage.set(f"session_id:{session_id}", str(user.id), ex=3600)
 
         return user, session_id
+
+    async def reset_password(self, email: str):
+        user = await self.repo.get_user_by_email(email)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        previous_code = await storage.get(f"reset_password:{email}")
+        if previous_code is not None:
+            ttl = await storage.ttl(f"reset_password:{email}")
+            raise HTTPException(status_code=400, detail=f"Password reset already in progress."
+                                                        f" Please wait {ttl} seconds and try again")
+        code = f"{secrets.randbelow(1000000):06d}"
+        pending_data = {
+            "email": email,
+            "code": code,
+            "attempts": 0,
+        }
+        await storage.set(
+            f"reset_password:{email}",
+            json.dumps(pending_data),
+            ex=600,
+        )
+        return code
+
+    async def verify_reset(self, schema: VerifyResetSchema):
+        user = await self.repo.get_user_by_email(schema.email)
+        if user is None:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        redis_key = f"reset_password:{schema.email}"
+        raw_data = await storage.get(redis_key)
+
+        if raw_data is None:
+            raise HTTPException(status_code=400, detail="Verification code expired or not found")
+
+        data = json.loads(raw_data)
+
+        if data["attempts"] >= 5:
+            await storage.delete(redis_key)
+            raise HTTPException(status_code=429, detail="Too many failed attempts. Please register again")
+
+        if data["code"] != schema.code:
+            data["attempts"] += 1
+            ttl = await storage.ttl(redis_key)
+            await storage.set(redis_key, json.dumps(data), ex=ttl)
+            raise HTTPException(status_code=400, detail="Invalid verification code")
+
+        if schema.new_password != schema.confirm_password:
+            raise HTTPException(status_code=400, detail="Passwords do not match")
+
+        await self.repo.change_password(user, hash_password(schema.new_password))
+        await self.repo.commit()
+        await storage.delete(redis_key)
 
     async def change_password(self, user_id: uuid.UUID, old_password:str, new_password: str, confirm_password: str):
         user = await self.repo.get_user_by_id(user_id)

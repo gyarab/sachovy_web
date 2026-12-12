@@ -17,7 +17,7 @@ from backend.db.storage import storage
 from backend.docs.user import UserDocumentation
 from backend.schemas.game import PaginatedGamesResponse
 from backend.schemas.user import UserRegistrationSchema, UserResponseSchema, UserCredsSchema, ChangeNameSchema, \
-    ChangePasswordSchema, VerifyEmailSchema, ComplaintSchema
+    ChangePasswordSchema, VerifyEmailSchema, ComplaintSchema, ResetPasswordSchema, VerifyResetSchema
 from backend.services.email import EmailService
 from backend.services.game import GameService
 from backend.services.user import UserService
@@ -67,6 +67,23 @@ async def verify_registration(
     )
     return user
 
+@router.post("/reset_password", **UserDocumentation.reset_password)
+async def reset_password(payload: ResetPasswordSchema,
+                         background_tasks: BackgroundTasks,
+                         service: UserService = Depends(get_user_service)):
+    code = await service.reset_password(email=payload.email)
+    background_tasks.add_task(
+        EmailService.send_reset_password_email,
+        payload.email,
+        code,
+    )
+    return {"message": "Verification code sent to email"}
+
+@router.post("/reset_password/verify", **UserDocumentation.verify_reset_password)
+async def verify_reset_password(payload: VerifyResetSchema,
+                                service: UserService = Depends(get_user_service)):
+    await service.verify_reset(payload)
+    return {"message": "Password reset successful"}
 @router.post(
     "/auth/login",
     **UserDocumentation.login,

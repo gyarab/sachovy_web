@@ -8,6 +8,7 @@ class UserDocumentation:
         Průběh registrace:
         - Přijme e-mail, heslo a uživatelské jméno.
         - Ověří, zda již e-mailová adresa není registrována.
+        - Zkontroluje, zda již neprobíhá proces registrace.
         - Vygeneruje šestimístný ověřovací kód.
         - Zahashuje heslo a uloží registrační údaje do Redis.
         - Odešle ověřovací kód na e-mail uživatele.
@@ -360,6 +361,85 @@ class UserDocumentation:
             401: {"description": "Uživatel není přihlášen."},
             404: {"description": "Nahlášený uživatel, hra nebo zpráva nebyli nalezeni."},
             422: {"description": "Neplatná vstupní data."},
+        },
+    }
+    reset_password = {
+        "summary": "Zahájení procesu obnovení hesla",
+        "description": """
+        Zahájí proces obnovení hesla pro uživatelský účet na základě e-mailové adresy.
+
+        Průběh operace:
+        - Ověří, zda existuje uživatel se zadanou e-mailovou adresou.
+        - Zkontroluje, zda již neprobíhá proces obnovení hesla.
+        - Vygeneruje šestimístný ověřovací kód.
+        - Uloží ověřovací kód do Redis úložiště s platností 10 minut.
+        - Odešle ověřovací kód na zadanou e-mailovou adresu pomocí úlohy na pozadí.
+
+        Parametry:
+        - `email` – e-mailová adresa uživatele, který chce obnovit heslo.
+
+        Podmínky:
+        - Uživatel musí mít existující účet.
+        - Pro jednu e-mailovou adresu může současně probíhat pouze jeden proces obnovení hesla.
+        - Ověřovací kód je platný 10 minut.
+
+        Návratová hodnota:
+        - `message` – potvrzovací zpráva o odeslání ověřovacího kódu na e-mail.
+
+        Možné chyby:
+        - **400 Bad Request** – proces obnovení hesla již probíhá. Odpověď obsahuje počet sekund, po které je nutné počkat.
+        - **404 Not Found** – uživatel se zadanou e-mailovou adresou nebyl nalezen.
+        """,
+        "responses": {
+            400: {"description": "Proces obnovení hesla již probíhá."},
+            404: {"description": "Uživatel nebyl nalezen."},
+        },
+    }
+
+    verify_reset_password = {
+        "summary": "Ověření kódu a obnovení hesla",
+        "description": """
+        Ověří platnost ověřovacího kódu a umožní uživateli nastavit nové heslo.
+
+        Průběh operace:
+        - Ověří, zda existuje uživatel se zadanou e-mailovou adresou.
+        - Vyhledá uložený ověřovací kód v Redis úložišti.
+        - Zkontroluje, zda ověřovací kód nevypršel.
+        - Ověří, zda uživatel nepřekročil maximální počet neúspěšných pokusů.
+        - Porovná zadaný kód s uloženým ověřovacím kódem.
+        - V případě nesprávného kódu zvýší počet neúspěšných pokusů.
+        - Zkontroluje, zda se nové heslo shoduje s potvrzením hesla.
+        - Zahashuje nové heslo a uloží jej do databáze.
+        - Po úspěšném obnovení hesla odstraní ověřovací kód z Redis úložiště.
+
+        Parametry:
+        - `email` – e-mailová adresa uživatele.
+        - `code` – šestimístný ověřovací kód zaslaný na e-mail.
+        - `new_password` – nové heslo uživatele (minimálně 5 znaků).
+        - `confirm_password` – potvrzení nového hesla (minimálně 5 znaků).
+
+        Podmínky:
+        - Uživatel musí mít existující účet.
+        - Ověřovací kód musí být platný a nesmí být starší než 10 minut.
+        - Ověřovací kód musí obsahovat přesně 6 znaků.
+        - Nové heslo a jeho potvrzení se musí shodovat.
+        - Maximální počet neúspěšných pokusů o zadání kódu je 5.
+        - Po překročení maximálního počtu neúspěšných pokusů je proces obnovení hesla zrušen.
+
+        Návratová hodnota:
+        - `message` – potvrzovací zpráva o úspěšném obnovení hesla.
+
+        Možné chyby:
+        - **400 Bad Request** – ověřovací kód nebyl nalezen, jeho platnost vypršela, kód je nesprávný nebo se hesla neshodují.
+        - **404 Not Found** – uživatel se zadanou e-mailovou adresou nebyl nalezen.
+        - **429 Too Many Requests** – uživatel překročil maximální počet neúspěšných pokusů o ověření kódu.
+        - **422 Unprocessable Entity** – zadané údaje nesplňují validační podmínky.
+        """,
+        "responses": {
+            400: {"description": "Ověřovací kód je neplatný, vypršel nebo se hesla neshodují."},
+            404: {"description": "Uživatel nebyl nalezen."},
+            429: {"description": "Byl překročen maximální počet neúspěšných pokusů."},
+            422: {"description": "Zadané údaje nesplňují validační podmínky."},
         },
     }
 

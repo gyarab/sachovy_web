@@ -58,6 +58,22 @@ class VerifyEmailSchema(BaseModel):
     email: EmailStr
     code: str = Field(min_length=6, max_length=6, examples=["123456"])
 
+class ResetPasswordSchema(BaseModel):
+    email: EmailStr
+
+class VerifyResetSchema(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6, examples=["123456"])
+    new_password: str = Field(min_length=5,
+                          title="Heslo",
+                          description="Musi obsahovat >= 5 symbolu",
+                          examples=["abcdef", "qwerty229"])
+    confirm_password: str = Field(min_length=5,
+                          title="Potrzeni hesla",
+                          description="Musi obsahovat >= 5 symbolu",
+                          examples=["abcdef", "qwerty229"])
+
+
 class ComplaintSchema(BaseModel):
     type: Literal["cheating", "spam", "insult", "stalling", "other"]
     game_id: Optional[UUID] = None
