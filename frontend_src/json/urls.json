@@ -4,8 +4,13 @@
         "<???loadserviceworker_js???>": 0,
         "<???loading_page_css???>": 0,
         "<???main_css???>": 0
-    }
-    "urls": {
-        
-    }
+    },
+    "urls": [
+        ["/", "home"],
+        ["/login/", "login"],
+        ["/register/", "register"],
+        ["/profile/", "profile"],
+        ["/game/?<game_id>\\d+/", "game_info"],
+        ["/game/?<game_id>\\d+/play/", "game_play"]
+    ]
 }
