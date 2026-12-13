@@ -5,8 +5,15 @@
     result: calc(var(--val) * min(1vh, 1vw));
 }
 
-.wminv {
-    width: calc(12 * min(1vh, 1vw));
+@theme {
+    --anim-min-visible: 12;
+}
+
+.wanim {
+    width: --min-visible(var(--anim-min-visible));
+}
+.hanim {
+    height: --min-visible(var(--anim-min-visible));
 }
 
 .g-center {
