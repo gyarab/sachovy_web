@@ -2,7 +2,13 @@
 prefix: "../"
 css_prefix: "css/"
 js_prefix: "js/"
+json_prefix: "json/"
 html_prefix: "html/"
+
+singlepage_html: "singlepage.html"
+
 loading_page_css: "loading.css"
+main_css: "styles.css"
 css2singlepagehtml_path: "../../frontend_dst/html/singlepage.html"
+
 loadserviceworker_js: "load_serviceworker.js"

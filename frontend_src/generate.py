@@ -38,7 +38,7 @@ class Match:
                 return True
         return False
 
-replace_in_files = Match(".html", ".css", ".js", ".c")
+replace_in_files = Match(".html", ".css", ".js", ".json", ".c")
 twcss_files = Match(".css")
 
 class MatchWith:
@@ -50,7 +50,7 @@ class MatchWith:
                 return typestr
         return ""
 
-file_types = ["html", "css", "js", "json"]
+file_types = ["html", "css", "js", "json", "c"]
 prefix_keys = {f".{t}": f"{t}_prefix" for t in file_types}
 
 
