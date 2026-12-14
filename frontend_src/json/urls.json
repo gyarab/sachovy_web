@@ -1,10 +1,5 @@
 {
-    "versions": {
-        "<???singlepage_html???>": 0,
-        "<???loadserviceworker_js???>": 0,
-        "<???loading_page_css???>": 0,
-        "<???main_css???>": 0
-    },
+    "version": 0,
     "urls": [
         ["/", "home"],
         ["/login/", "login"],
@@ -12,5 +7,11 @@
         ["/profile/", "profile"],
         ["/game/?<game_id>\\d+/", "game_info"],
         ["/game/?<game_id>\\d+/play/", "game_play"]
-    ]
+    ],
+    "versions": {
+        "<???singlepage_html???>": 0,
+        "<???loadserviceworker_js???>": 0,
+        "<???loading_page_css???>": 0,
+        "<???main_css???>": 0
+    }
 }
