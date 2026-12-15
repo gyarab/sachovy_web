@@ -10,7 +10,7 @@ css2singlepagehtml_path: "../../frontend_dst/html/singlepage.html"
 singlepage_html: "singlepage.html"
 loading_page_css: "loading.css"
 
-loadserviceworker_js: "load_serviceworker.js"
+loadserviceworker_js: "load.js"
 serviceworker_js: "serviceworker.js"
 spa_config_json: "spa_config.json"
 
